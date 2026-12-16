@@ -1,0 +1,287 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: w2xg2022 <w2xg2022@users.noreply.github.com>
+Date: Wed, 16 Dec 2026 09:05:35 +0800
+Subject: ARM: dts: meson8b: add S805 game stick board
+
+---
+ arch/arm/boot/dts/amlogic/Makefile            |   1 +
+ .../boot/dts/amlogic/meson8b-gamestick.dts    | 258 ++++++++++++++++++
+ 2 files changed, 259 insertions(+)
+ create mode 100644 arch/arm/boot/dts/amlogic/meson8b-gamestick.dts
+
+diff --git a/arch/arm/boot/dts/amlogic/Makefile b/arch/arm/boot/dts/amlogic/Makefile
+index a843107..1cc0169 100644
+--- a/arch/arm/boot/dts/amlogic/Makefile
++++ b/arch/arm/boot/dts/amlogic/Makefile
+@@ -3,6 +3,7 @@ dtb-$(CONFIG_MACH_MESON6) += \
+ 	meson6-atv1200.dtb
+ dtb-$(CONFIG_MACH_MESON8) += \
+ 	meson8-minix-neo-x8.dtb \
++	meson8b-gamestick.dtb \
+ 	meson8b-ec100.dtb \
+ 	meson8b-mxq.dtb \
+ 	meson8b-odroidc1.dtb \
+diff --git a/arch/arm/boot/dts/amlogic/meson8b-gamestick.dts b/arch/arm/boot/dts/amlogic/meson8b-gamestick.dts
+new file mode 100644
+index 0000000..68f0723
+--- /dev/null
++++ b/arch/arm/boot/dts/amlogic/meson8b-gamestick.dts
+@@ -0,0 +1,258 @@
++// SPDX-License-Identifier: GPL-2.0 OR MIT
++/*
++ * Amlogic S805 HDMI game stick (M950 board, 1 GiB RAM).
++ *
++ * Based on meson8b-mxq.dts: the board follows the same reference design
++ * (PWM regulated VCCK/VDDEE, SD card on the CARD pins). Differences:
++ * no Ethernet, no WiFi/BT, USB-A VBUS switched by GPIOAO_5, a single
++ * status LED on GPIOAO_1. The eMMC (SDHC) is intentionally left disabled.
++ */
++
++/dts-v1/;
++
++#include <dt-bindings/gpio/gpio.h>
++
++#include "meson8b.dtsi"
++
++/ {
++	model = "Amlogic S805 Game Stick";
++	compatible = "amlogic,s805-gamestick", "amlogic,meson8b";
++
++	aliases {
++		serial0 = &uart_AO;
++		mmc0 = &sd_card_slot;
++	};
++
++	chosen {
++		stdout-path = "serial0:115200n8";
++	};
++
++	memory {
++		device_type = "memory";
++		reg = <0x40000000 0x40000000>;
++	};
++
++	hdmi-connector {
++		compatible = "hdmi-connector";
++		type = "a";
++
++		port {
++			hdmi_connector_in: endpoint {
++				remote-endpoint = <&hdmi_tx_tmds_out>;
++			};
++		};
++	};
++
++	leds {
++		compatible = "gpio-leds";
++
++		led-status {
++			label = "gamestick:status";
++			gpios = <&gpio_ao GPIOAO_1 GPIO_ACTIVE_HIGH>;
++			/* Blinking LED tells the kernel is alive when there is no picture. */
++			linux,default-trigger = "heartbeat";
++		};
++	};
++
++	sound {
++		compatible = "amlogic,gx-sound-card";
++		model = "S805-GAMESTICK";
++
++		assigned-clocks = <&clkc CLKID_MPLL0>,
++				  <&clkc CLKID_MPLL1>;
++		assigned-clock-rates = <294912000>,
++				       <270950400>;
++
++		dai-link-0 {
++			sound-dai = <&aiu AIU_CPU CPU_I2S_FIFO>;
++		};
++
++		dai-link-1 {
++			sound-dai = <&aiu AIU_CPU CPU_I2S_ENCODER>;
++			dai-format = "i2s";
++			mclk-fs = <256>;
++
++			codec-0 {
++				sound-dai = <&aiu AIU_HDMI CTRL_I2S>;
++			};
++		};
++
++		dai-link-2 {
++			sound-dai = <&aiu AIU_HDMI CTRL_OUT>;
++
++			codec-0 {
++				sound-dai = <&hdmi_tx 0>;
++			};
++		};
++	};
++
++	usb_vbus: regulator-usb-vbus {
++		compatible = "regulator-fixed";
++
++		regulator-name = "USB_VBUS";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++
++		vin-supply = <&vcc_5v>;
++
++		gpio = <&gpio_ao GPIOAO_5 GPIO_ACTIVE_HIGH>;
++		enable-active-high;
++
++		/* The USB-A port is the only way to attach input devices. */
++		regulator-boot-on;
++		regulator-always-on;
++	};
++
++	vcck: regulator-vcck {
++		compatible = "pwm-regulator";
++
++		regulator-name = "VCCK";
++		regulator-min-microvolt = <860000>;
++		regulator-max-microvolt = <1140000>;
++
++		pwm-supply = <&vcc_5v>;
++
++		pwms = <&pwm_cd 0 1148 0>;
++		pwm-dutycycle-range = <100 0>;
++
++		regulator-boot-on;
++		regulator-always-on;
++	};
++
++	vcc_1v8: regulator-vcc1v8 {
++		compatible = "regulator-fixed";
++
++		regulator-name = "VCC1V8";
++		regulator-min-microvolt = <1800000>;
++		regulator-max-microvolt = <1800000>;
++
++		vin-supply = <&vcc_3v3>;
++	};
++
++	vcc_3v3: regulator-vcc3v3 {
++		compatible = "regulator-fixed";
++
++		regulator-name = "VCC3V3";
++		regulator-min-microvolt = <3300000>;
++		regulator-max-microvolt = <3300000>;
++
++		vin-supply = <&vcc_5v>;
++	};
++
++	vcc_5v: regulator-vcc5v {
++		compatible = "regulator-fixed";
++
++		regulator-name = "VCC5V";
++		regulator-min-microvolt = <5000000>;
++		regulator-max-microvolt = <5000000>;
++
++		regulator-boot-on;
++		regulator-always-on;
++	};
++
++	vddee: regulator-vddee {
++		compatible = "pwm-regulator";
++
++		regulator-name = "VDDEE";
++		regulator-min-microvolt = <860000>;
++		regulator-max-microvolt = <1140000>;
++
++		pwm-supply = <&vcc_5v>;
++
++		pwms = <&pwm_cd 1 1148 0>;
++		pwm-dutycycle-range = <100 0>;
++
++		regulator-boot-on;
++		regulator-always-on;
++	};
++};
++
++&aiu {
++	status = "okay";
++};
++
++&cpu0 {
++	cpu-supply = <&vcck>;
++};
++
++&hdmi_tx {
++	status = "okay";
++	pinctrl-0 = <&hdmi_hpd_pins>, <&hdmi_i2c_pins>;
++	pinctrl-names = "default";
++};
++
++&hdmi_tx_tmds_port {
++	hdmi_tx_tmds_out: endpoint {
++		remote-endpoint = <&hdmi_connector_in>;
++	};
++};
++
++&ir_receiver {
++	status = "okay";
++	pinctrl-0 = <&ir_recv_pins>;
++	pinctrl-names = "default";
++};
++
++&mali {
++	mali-supply = <&vddee>;
++};
++
++&pwm_cd {
++	status = "okay";
++	pinctrl-0 = <&pwm_c1_pins>, <&pwm_d_pins>;
++	pinctrl-names = "default";
++	clocks = <&xtal>, <&xtal>;
++	clock-names = "clkin0", "clkin1";
++};
++
++&saradc {
++	status = "okay";
++	vref-supply = <&vcc_1v8>;
++};
++
++&sdio {
++	status = "okay";
++
++	pinctrl-0 = <&sd_b_pins>;
++	pinctrl-names = "default";
++
++	/* SD card */
++	sd_card_slot: slot@1 {
++		compatible = "mmc-slot";
++		reg = <1>;
++		status = "okay";
++
++		bus-width = <4>;
++		no-sdio;
++		cap-mmc-highspeed;
++		cap-sd-highspeed;
++		disable-wp;
++
++		cd-gpios = <&gpio CARD_6 GPIO_ACTIVE_LOW>;
++
++		vmmc-supply = <&vcc_3v3>;
++	};
++};
++
++&uart_AO {
++	status = "okay";
++	pinctrl-0 = <&uart_ao_a_pins>;
++	pinctrl-names = "default";
++};
++
++&usb0 {
++	status = "okay";
++	vbus-supply = <&usb_vbus>;
++};
++
++&usb0_phy {
++	status = "okay";
++};
++
++&usb1 {
++	status = "okay";
++};
++
++&usb1_phy {
++	status = "okay";
++};
