@@ -10,6 +10,21 @@
 | 板卡 ID | 名称 | SoC | 内核分支 | 状态 |
 | --- | --- | --- | --- | --- |
 | `rk3288-digital-reflection` | Digital Reflection RK3288（DR-RK3288） | RK3288（4×Cortex-A17，2GB） | `current`（6.18.y） | 可用，需自行验证 |
+| `aml-s805-gamestick` | S805 HDMI 游戏棒（M950 主板） | S805 / meson8b（4×Cortex-A5，1GB） | `current`（6.12.28 冻结） | 试亮中，未实机验证 |
+
+## 云编译（推荐）
+
+`.github/workflows/arm32-build.yml`（Actions 里叫「arm32: 编译内核/固件」），手动触发：
+
+```bash
+gh workflow run arm32-build.yml -R w2xg2022/armbian-arm32 \
+  -f board=aml-s805-gamestick -f target=build -f branch=current -f release=trixie -f ui=minimal
+```
+
+- `target=kernel` 只编内核 deb（含 `linux-dtb-*`），`target=build` 出整包 `.img.xz`。
+- 直接用本 fork 的框架树编译（上游 `action.yml` 会去拉 armbian/build，用不到本仓库的板卡与补丁）。
+- 产物默认放 Actions artifact（保留 14 天）；勾 `publish_release` 才发到 Release。
+- 新增板卡要同步把板卡 ID 加进 workflow 的 `board` 下拉。
 
 ## 本仓库新增的内容
 
@@ -19,6 +34,15 @@
    —— 板卡 dts。这个目录受 `0000.patching_config.yaml` 里的 `dts-directories` 机制管理：
    构建时框架会把 `dt/` 下的 dts 原样拷进 `arch/arm/boot/dts/rockchip/`，并自动改 Makefile，
    所以**不需要**自己写 Makefile 补丁。
+3. `config/boards/aml-s805-gamestick.tvb` + `config/bootenv/aml-s805-gamestick.txt`
+   —— S805 游戏棒板级配置；开机脚本沿用 `boot-aml-s805-mxq.cmd`（原厂 u-boot 从 SD 卡读 `s805_autoscript`），
+   bootenv 指向 `/dtb/meson8b-gamestick.dtb`。boot 分区是 FAT，Windows 下改 `armbianEnv.txt` 的
+   `dtb_file=` 就能切回 `meson8b-mxq.dtb` 对照。
+4. `patch/kernel/archive/meson-6.12/gamestick-0001-add-dts.patch`
+   —— 游戏棒 dts（以 `meson8b-mxq.dts` 为底：去网卡、加 HDMI/HDMI 音频、USB-A 供电 GPIOAO_5、
+   GPIOAO_1 状态灯默认 heartbeat 闪烁、红外接收；不启用 eMMC）。meson-6.12 没有 `dt/` 机制，
+   按该目录惯例用补丁加 dts + Makefile 一行；Makefile 那行插在 `meson8b-ec100` 前面，
+   避开 `onecloud-0001` 补丁的上下文。
 
 ## 构建
 
