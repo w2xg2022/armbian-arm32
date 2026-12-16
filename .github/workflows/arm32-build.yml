@@ -1,0 +1,147 @@
+# armhf 板卡云编译：内核（deb 包）或整包固件（.img.xz）
+# 直接在本 fork 的框架树里编（不像上游 action.yml 那样去拉 armbian/build），
+# 所以 config/boards、patch/kernel 里的改动都会生效。
+name: "arm32: 编译内核/固件"
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: "板卡 ID（config/boards 下的文件名，不含扩展名）"
+        required: true
+        default: "aml-s805-gamestick"
+        type: choice
+        options:
+          - aml-s805-gamestick
+          - aml-s805-mxq
+          - rk3288-digital-reflection
+      target:
+        description: "kernel=只编内核 deb；build=整包固件"
+        required: true
+        default: "build"
+        type: choice
+        options:
+          - build
+          - kernel
+      branch:
+        description: "内核分支（BRANCH）"
+        required: true
+        default: "current"
+        type: choice
+        options:
+          - current
+          - edge
+      release:
+        description: "用户空间（RELEASE）"
+        required: true
+        default: "trixie"
+        type: choice
+        options:
+          - trixie
+          - bookworm
+          - noble
+      ui:
+        description: "minimal=精简；server=完整命令行"
+        required: true
+        default: "minimal"
+        type: choice
+        options:
+          - minimal
+          - server
+      publish_release:
+        description: "整包固件额外发到 GitHub Release（默认只传 Actions artifact）"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: 腾出 runner 磁盘空间
+        uses: descriptinc/free-disk-space@1b4b157593c6801212a2ed488c205e0a810b4592 # main
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: 取出本仓库
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 1
+
+      - name: 安装构建依赖
+        run: |
+          sudo ./compile.sh requirements
+          sudo chown -R "$USER:$USER" .
+
+      - name: 编译
+        env:
+          IN_BOARD: ${{ inputs.board }}
+          IN_TARGET: ${{ inputs.target }}
+          IN_BRANCH: ${{ inputs.branch }}
+          IN_RELEASE: ${{ inputs.release }}
+          IN_UI: ${{ inputs.ui }}
+        run: |
+          set -euo pipefail
+          if [[ "$IN_UI" == "minimal" ]]; then MINIMAL=yes; else MINIMAL=no; fi
+          # 参数与 README.arm32.md 的本机构建一致：
+          # KERNEL_BTF=no（runner 内存不够跑 BTF）、保留 network-manager（nmtui）
+          ./compile.sh "$IN_TARGET" \
+            BOARD="$IN_BOARD" BRANCH="$IN_BRANCH" RELEASE="$IN_RELEASE" \
+            BUILD_MINIMAL="$MINIMAL" BUILD_DESKTOP=no \
+            KERNEL_CONFIGURE=no KERNEL_BTF=no \
+            NETWORKING_STACK=network-manager \
+            COMPRESS_OUTPUTIMAGE="sha,img,xz" \
+            PREFER_DOCKER=no SHARE_LOG=no EXPERT=yes
+
+      - name: 整理产物
+        id: collect
+        env:
+          IN_BOARD: ${{ inputs.board }}
+          IN_TARGET: ${{ inputs.target }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          if [[ "$IN_TARGET" == "kernel" ]]; then
+            find output/debs -type f -name 'linux-*.deb' -exec cp -v {} dist/ \;
+          else
+            find output/images -maxdepth 1 -type f \( -name '*.img.xz' -o -name '*.sha' -o -name '*.txt' \) -exec cp -v {} dist/ \;
+          fi
+          # 内核 dtb 也单独拎出来，方便只换 dtb 实机测
+          find output/debs -type f -name 'linux-dtb-*.deb' -exec cp -vn {} dist/ \; || true
+          ls -la dist
+          [[ -n "$(ls -A dist)" ]] || { echo "::error::没有找到产物"; exit 1; }
+          echo "name=${IN_BOARD}-${IN_TARGET}-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: 上传 Actions artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.collect.outputs.name }}
+          path: dist/
+          compression-level: 0
+          retention-days: 14
+
+      - name: 发布 Release（可选）
+        if: ${{ inputs.publish_release && inputs.target == 'build' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.collect.outputs.name }}
+        run: |
+          gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+            --title "$TAG" --notes "云编译产物（run ${GITHUB_RUN_ID}），未经实机验证。" --prerelease
+
+      - name: 失败时上传构建日志
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ github.run_id }}
+          path: output/logs/
+          retention-days: 7
