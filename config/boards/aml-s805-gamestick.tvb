@@ -1,0 +1,16 @@
+# Amlogic S805 HDMI game stick (M950 board) quad core 1GB RAM, no Ethernet/WiFi
+BOARD_NAME="S805 Game Stick"
+BOARD_VENDOR="amlogic"
+BOARDFAMILY="meson8b"
+BOARD_MAINTAINER=""
+INTRODUCED="2022"
+KERNEL_TARGET="current"
+KERNEL_TEST_TARGET="current"
+BOOTCONFIG="none"
+# Same boot flow as MXQ: the preinstalled U-BOOT loads s805_autoscript from the SD card
+BOOTSCRIPT="boot-aml-s805-mxq.cmd:boot.cmd"
+BOOTSCRIPT_OUTPUT="s805_autoscript"
+BOOTENV_FILE="aml-s805-gamestick.txt"
+
+BOOTSIZE="512"
+BOOTFS_TYPE="fat"
