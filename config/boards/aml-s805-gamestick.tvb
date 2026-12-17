@@ -7,10 +7,38 @@ INTRODUCED="2022"
 KERNEL_TARGET="current"
 KERNEL_TEST_TARGET="current"
 BOOTCONFIG="none"
-# Same boot flow as MXQ: the preinstalled U-BOOT loads s805_autoscript from the SD card
+# 原厂 u-boot 不读 s805_autoscript，开机命令写死为
+# "fatload mmc 0 ${loadaddr} kernel.img; bootm"（见下方 kernel.img 生成）。
+# s805_autoscript 仍保留给与 MXQ 同款、会读 autoscript 的 u-boot。
 BOOTSCRIPT="boot-aml-s805-mxq.cmd:boot.cmd"
 BOOTSCRIPT_OUTPUT="s805_autoscript"
 BOOTENV_FILE="aml-s805-gamestick.txt"
 
 BOOTSIZE="512"
 BOOTFS_TYPE="fat"
+
+# BSP：kernel.img 生成脚本 + initramfs 钩子（内核/initrd 更新时自动重建 kernel.img）
+function post_family_tweaks_bsp__aml_s805_gamestick_kernelimg() {
+	display_alert "$BOARD" "Installing kernel.img tooling for vendor u-boot" "info"
+	local bsp="$SRC/packages/bsp/aml-s805-gamestick"
+	install -D -m 0755 "$bsp/gamestick-mkkernelimg" "$destination/usr/sbin/gamestick-mkkernelimg"
+	install -D -m 0755 "$bsp/zz-gamestick-kernelimg" "$destination/etc/initramfs/post-update.d/zz-gamestick-kernelimg"
+	install -D -m 0755 "$bsp/gamestick-vendor-cmdline" "$destination/etc/initramfs-tools/scripts/init-top/gamestick-vendor-cmdline"
+}
+
+# 原厂可开机 SD 卡的第一分区是标准 FAT 类型；框架默认标成 0xEA（XBOOTLDR），改成 0x0C 求稳，
+# 也让 Windows 能直接挂载 boot 分区改 armbianEnv.txt。
+function post_create_partitions__aml_s805_gamestick_fat_type() {
+	display_alert "$BOARD" "Setting boot partition type to 0x0c (FAT32 LBA)" "info"
+	run_host_command_logged sfdisk --part-type "${SDCARD}.raw" 1 c
+}
+
+# 打包收尾确认 kernel.img 已生成（initramfs 钩子会做；没有就在这里补一次）
+function pre_umount_final_image__aml_s805_gamestick_kernelimg() {
+	if [[ ! -f "${MOUNT}/boot/kernel.img" ]]; then
+		display_alert "$BOARD" "kernel.img missing, generating from host" "wrn"
+		BOOT_DIR="${MOUNT}/boot" sh "${MOUNT}/usr/sbin/gamestick-mkkernelimg"
+	fi
+	[[ -f "${MOUNT}/boot/kernel.img" ]] || exit_with_error "kernel.img was not generated"
+	display_alert "$BOARD" "kernel.img ready: $(stat -c %s "${MOUNT}/boot/kernel.img") bytes" "info"
+}

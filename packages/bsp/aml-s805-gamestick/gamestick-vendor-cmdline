@@ -1,0 +1,19 @@
+#!/bin/sh
+# initramfs init-top：原厂 u-boot 走 Android 流程，传进来的是它自己的 bootargs
+# （rootfstype=ramfs init=/init，没有 root=），这里改回 Armbian 的根分区。
+# 写进 /conf/param.conf 的变量会在本脚本执行完后被 /init 载入。
+PREREQ=""
+prereqs() { echo "$PREREQ"; }
+case "$1" in
+	prereqs)
+		prereqs
+		exit 0
+		;;
+esac
+
+grep -qw "rootfstype=ramfs" /proc/cmdline || exit 0
+
+if ! grep -qE "(^| )root=" /proc/cmdline; then
+	echo "ROOT='LABEL=armbi_root'" >> /conf/param.conf
+fi
+echo "ROOTFSTYPE='ext4'" >> /conf/param.conf

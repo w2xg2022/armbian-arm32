@@ -1,0 +1,72 @@
+#!/bin/sh
+# 为 S805 游戏棒生成 /boot/kernel.img（Android boot image 格式）
+#
+# 棒子的原厂 u-boot（2015.01，m8b_m201_1G）开机命令写死为：
+#   fatload mmc 0 ${loadaddr} kernel.img; bootm
+# 它只认 SD 卡第一分区上的 kernel.img，不读 s805_autoscript。
+# kernel.img = uImage（kernel 段）+ initrd（ramdisk 段）+ dtb（second 段），
+# 与原厂可开机固件的布局一致（page 2048，各段地址照抄原厂）。
+#
+# 用法：gamestick-mkkernelimg [内核版本] [initrd 路径]
+#   initramfs 的 post-update.d 钩子会自动调用；BOOT_DIR 可覆盖 /boot（打包时用）。
+set -e
+
+BOOT="${BOOT_DIR:-/boot}"
+PAGE=2048
+
+INITRD="${2:-}"
+if [ -n "$INITRD" ] && [ ! -f "$INITRD" ]; then
+	INITRD="$BOOT/$(basename "$INITRD")"
+fi
+if [ -z "$INITRD" ] || [ ! -f "$INITRD" ]; then
+	INITRD="$(ls -1t "$BOOT"/initrd.img-* 2> /dev/null | head -n 1)"
+fi
+
+DTB_REL="$(sed -n 's/^dtb_file=//p' "$BOOT/armbianEnv.txt" 2> /dev/null | tail -n 1)"
+DTB="$BOOT/${DTB_REL:-/dtb/meson8b-gamestick.dtb}"
+KERNEL="$BOOT/uImage"
+OUT="$BOOT/kernel.img"
+
+for f in "$KERNEL" "$INITRD" "$DTB"; do
+	[ -f "$f" ] || { echo "gamestick-mkkernelimg: 缺少 $f，跳过" >&2; exit 0; }
+done
+
+le32() {
+	v=$1
+	# shellcheck disable=SC2059
+	printf "$(printf '\\%03o\\%03o\\%03o\\%03o' $((v & 255)) $((v >> 8 & 255)) $((v >> 16 & 255)) $((v >> 24 & 255)))"
+}
+zeros() { [ "$1" -gt 0 ] && head -c "$1" /dev/zero || true; }
+pad() { r=$(($1 % PAGE)); [ "$r" -eq 0 ] && echo 0 || echo $((PAGE - r)); }
+
+ks=$(stat -c %s "$KERNEL")
+rs=$(stat -c %s "$INITRD")
+ss=$(stat -c %s "$DTB")
+
+# mkbootimg 的 id 字段：SHA1(kernel, ksize, ramdisk, rsize, second, ssize)
+id=$({ cat "$KERNEL"; le32 "$ks"; cat "$INITRD"; le32 "$rs"; cat "$DTB"; le32 "$ss"; } | sha1sum | cut -c1-40)
+
+TMP="$OUT.tmp"
+{
+	printf 'ANDROID!'
+	le32 "$ks"; le32 0x10008000
+	le32 "$rs"; le32 0x11000000
+	le32 "$ss"; le32 0x10f00000
+	le32 0x10000100; le32 "$PAGE"
+	le32 0; le32 0          # header_version / os_version
+	zeros 16                # name
+	zeros 512               # cmdline（原厂 u-boot 用自己的 bootargs，这里留空）
+	for b in $(echo "$id" | sed 's/../& /g'); do
+		# shellcheck disable=SC2059
+		printf "\\$(printf '%03o' "0x$b")"   # dash 的 printf 不认 \x，用八进制
+	done
+	zeros 12                # id 余下的 12 字节
+	zeros 1024              # extra_cmdline
+	zeros $((PAGE - 1632))
+	cat "$KERNEL"; zeros "$(pad "$ks")"
+	cat "$INITRD"; zeros "$(pad "$rs")"
+	cat "$DTB"; zeros "$(pad "$ss")"
+} > "$TMP"
+mv -f "$TMP" "$OUT"
+sync
+echo "gamestick-mkkernelimg: 已生成 $OUT（$(basename "$INITRD")，${DTB_REL:-/dtb/meson8b-gamestick.dtb}）"
