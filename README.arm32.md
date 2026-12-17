@@ -35,9 +35,16 @@ gh workflow run arm32-build.yml -R w2xg2022/armbian-arm32 \
    构建时框架会把 `dt/` 下的 dts 原样拷进 `arch/arm/boot/dts/rockchip/`，并自动改 Makefile，
    所以**不需要**自己写 Makefile 补丁。
 3. `config/boards/aml-s805-gamestick.tvb` + `config/bootenv/aml-s805-gamestick.txt`
-   —— S805 游戏棒板级配置；开机脚本沿用 `boot-aml-s805-mxq.cmd`（原厂 u-boot 从 SD 卡读 `s805_autoscript`），
-   bootenv 指向 `/dtb/meson8b-gamestick.dtb`。boot 分区是 FAT，Windows 下改 `armbianEnv.txt` 的
-   `dtb_file=` 就能切回 `meson8b-mxq.dtb` 对照。
+   —— S805 游戏棒板级配置，bootenv 指向 `/dtb/meson8b-gamestick.dtb`。
+   **棒子的原厂 u-boot 不读 `s805_autoscript`**：开机命令写死为
+   `fatload mmc 0 ${loadaddr} kernel.img; bootm`。所以板级配置额外做三件事：
+   - BSP 装 `gamestick-mkkernelimg`，把 `uImage + initrd + dtb` 组成 Android boot image `/boot/kernel.img`
+     （布局与原厂可开机固件一致，已用原厂 kernel.img 拆开重组验证逐字节相同）；
+     initramfs 的 `post-update.d/zz-gamestick-kernelimg` 让内核/initrd 更新后自动重建。
+   - initramfs `init-top/gamestick-vendor-cmdline`：原厂 u-boot 传的是 Android 参数
+     （`rootfstype=ramfs`、没有 `root=`），改回 `LABEL=armbi_root` + ext4。
+   - boot 分区类型由框架默认的 0xEA 改成 0x0C，Windows 能直接挂载；改 `armbianEnv.txt` 的
+     `dtb_file=` 后要在棒子上跑一次 `gamestick-mkkernelimg` 才会进 kernel.img。
 4. `patch/kernel/archive/meson-6.12/gamestick-0001-add-dts.patch`
    —— 游戏棒 dts（以 `meson8b-mxq.dts` 为底：去网卡、加 HDMI/HDMI 音频、USB-A 供电 GPIOAO_5、
    GPIOAO_1 状态灯默认 heartbeat 闪烁、红外接收；不启用 eMMC）。meson-6.12 没有 `dt/` 机制，
