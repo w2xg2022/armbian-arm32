@@ -43,6 +43,9 @@ gh workflow run arm32-build.yml -R w2xg2022/armbian-arm32 \
      initramfs 的 `post-update.d/zz-gamestick-kernelimg` 让内核/initrd 更新后自动重建。
    - initramfs `init-top/gamestick-vendor-cmdline`：原厂 u-boot 传的是 Android 参数
      （`rootfstype=ramfs`、没有 `root=`），改回 `LABEL=armbi_root` + ext4。
+   - eMMC 上没有能用的 bootloader（插卡开机会掉进 USB 刷机模式「WorldCup Device」），
+     所以镜像开头写入 `packages/blobs/meson/aml-s805-gamestick/u-boot-sd.bin`
+     （取自原厂可开机 SD 固件的 U-Boot 2015.01，MBR 分区表区已清零）。
    - boot 分区类型由框架默认的 0xEA 改成 0x0C，Windows 能直接挂载；改 `armbianEnv.txt` 的
      `dtb_file=` 后要在棒子上跑一次 `gamestick-mkkernelimg` 才会进 kernel.img。
 4. `patch/kernel/archive/meson-6.12/gamestick-0001-add-dts.patch`
