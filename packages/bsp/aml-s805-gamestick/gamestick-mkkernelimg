@@ -39,6 +39,12 @@ le32() {
 zeros() { [ "$1" -gt 0 ] && head -c "$1" /dev/zero || true; }
 pad() { r=$(($1 % PAGE)); [ "$r" -eq 0 ] && echo 0 || echo $((PAGE - r)); }
 
+# 原厂 u-boot（基于 2015.01）会把这里的 cmdline 接在它自己的 bootargs 后面；
+# 同名参数以后出现的为准，用来盖掉它的 console=ttyS0、rootfstype=ramfs、init=/init。
+# 最后一个 console= 成为 /dev/console，所以 tty1 放最后，开机信息才会显示在 HDMI 上。
+CMDLINE="${GAMESTICK_CMDLINE:-root=LABEL=armbi_root rootfstype=ext4 rootwait rw init=/sbin/init console=ttyAML0,115200n8 console=tty1 consoleblank=0 loglevel=7 usbcore.autosuspend=-1}"
+[ "${#CMDLINE}" -lt 512 ] || { echo "gamestick-mkkernelimg: cmdline 过长" >&2; exit 1; }
+
 ks=$(stat -c %s "$KERNEL")
 rs=$(stat -c %s "$INITRD")
 ss=$(stat -c %s "$DTB")
@@ -55,7 +61,7 @@ TMP="$OUT.tmp"
 	le32 0x10000100; le32 "$PAGE"
 	le32 0; le32 0          # header_version / os_version
 	zeros 16                # name
-	zeros 512               # cmdline（原厂 u-boot 用自己的 bootargs，这里留空）
+	printf '%s' "$CMDLINE"; zeros $((512 - ${#CMDLINE}))   # cmdline
 	for b in $(echo "$id" | sed 's/../& /g'); do
 		# shellcheck disable=SC2059
 		printf "\\$(printf '%03o' "0x$b")"   # dash 的 printf 不认 \x，用八进制
