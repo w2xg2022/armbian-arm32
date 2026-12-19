@@ -221,6 +221,10 @@ function output_images_compress_and_checksum() {
 			zstdmt "${zstd_args[@]}" "-${zstd_level}" "${uncompressed_file}" -o "${uncompressed_file}.zst"
 			rm -f "${uncompressed_file}"
 			compression_type=".zst"
+		elif [[ $COMPRESS_OUTPUTIMAGE == *gz* ]]; then
+			display_alert "Compressing with gzip" "${uncompressed_file_basename}.gz (-9)" "info"
+			gzip -n -9 "${uncompressed_file}" # gzip removes the input, produces <file>.gz
+			compression_type=".gz"
 		fi
 
 		t_elapsed=$((SECONDS - t_start))

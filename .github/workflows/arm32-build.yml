@@ -1,4 +1,4 @@
-# armhf 板卡云编译：内核（deb 包）或整包固件（.img.xz）
+# armhf 板卡云编译：内核（deb 包）或整包固件（.img.gz/.img.xz/.img.zst）
 # 直接在本 fork 的框架树里编（不像上游 action.yml 那样去拉 armbian/build），
 # 所以 config/boards、patch/kernel 里的改动都会生效。
 name: "arm32: 编译内核/固件"
@@ -9,10 +9,10 @@ on:
       board:
         description: "板卡 ID（config/boards 下的文件名，不含扩展名）"
         required: true
-        default: "aml-s805-gamestick"
+        default: "s805-m950"
         type: choice
         options:
-          - aml-s805-gamestick
+          - s805-m950
           - aml-s805-mxq
           - rk3288-digital-reflection
       target:
@@ -48,6 +48,15 @@ on:
         options:
           - minimal
           - server
+      compress:
+        description: "固件压缩格式"
+        required: true
+        default: "xz"
+        type: choice
+        options:
+          - gz
+          - xz
+          - zst
       publish_release:
         description: "整包固件额外发到 GitHub Release（默认只传 Actions artifact）"
         required: false
@@ -95,6 +104,7 @@ jobs:
           IN_BRANCH: ${{ inputs.branch }}
           IN_RELEASE: ${{ inputs.release }}
           IN_UI: ${{ inputs.ui }}
+          IN_COMPRESS: ${{ inputs.compress }}
         run: |
           set -euo pipefail
           if [[ "$IN_UI" == "minimal" ]]; then MINIMAL=yes; else MINIMAL=no; fi
@@ -105,7 +115,7 @@ jobs:
             BUILD_MINIMAL="$MINIMAL" BUILD_DESKTOP=no \
             KERNEL_CONFIGURE=no KERNEL_BTF=no \
             NETWORKING_STACK=network-manager \
-            COMPRESS_OUTPUTIMAGE="sha,img,xz" \
+            COMPRESS_OUTPUTIMAGE="sha,img,${IN_COMPRESS}" \
             PREFER_DOCKER=no SHARE_LOG=no EXPERT=yes
 
       - name: 整理产物
@@ -119,7 +129,7 @@ jobs:
           if [[ "$IN_TARGET" == "kernel" ]]; then
             find output/debs -type f -name 'linux-*.deb' -exec cp -v {} dist/ \;
           else
-            find output/images -maxdepth 1 -type f \( -name '*.img.xz' -o -name '*.sha' -o -name '*.txt' \) -exec cp -v {} dist/ \;
+            find output/images -maxdepth 1 -type f \( -name '*.img.gz' -o -name '*.img.xz' -o -name '*.img.zst' -o -name '*.sha' -o -name '*.txt' \) -exec cp -v {} dist/ \;
           fi
           # 内核 dtb 也单独拎出来，方便只换 dtb 实机测
           find output/debs -type f -name 'linux-dtb-*.deb' -exec cp -vn {} dist/ \; || true
