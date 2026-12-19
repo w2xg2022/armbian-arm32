@@ -33,8 +33,9 @@ index 0000000..68f0723
 + *
 + * Based on meson8b-mxq.dts: the board follows the same reference design
 + * (PWM regulated VCCK/VDDEE, SD card on the CARD pins). Differences:
-+ * no Ethernet, no WiFi/BT, USB-A VBUS switched by GPIOAO_5, a single
-+ * status LED on GPIOAO_1. The eMMC (SDHC) is intentionally left disabled.
++ * no Ethernet, no WiFi/BT; usb1 = USB-A host connector, usb0 = micro-USB
++ * power-only connector, a single status LED on GPIOAO_1. The eMMC (SDHC)
++ * is intentionally left disabled.
 + */
 +
 +/dts-v1/;
@@ -127,7 +128,7 @@ index 0000000..68f0723
 +		gpio = <&gpio_ao GPIOAO_5 GPIO_ACTIVE_HIGH>;
 +		enable-active-high;
 +
-+		/* The USB-A port is the only way to attach input devices. */
++		/* GPIOAO_5 drives USB VBUS; which controller it feeds is TBD by hw test. */
 +		regulator-boot-on;
 +		regulator-always-on;
 +	};
@@ -269,17 +270,19 @@ index 0000000..68f0723
 +	pinctrl-names = "default";
 +};
 +
++/* usb0 = micro-USB power-only connector: OTG ID probe fails, kept disabled */
 +&usb0 {
-+	status = "okay";
-+	vbus-supply = <&usb_vbus>;
++	status = "disabled";
 +};
 +
 +&usb0_phy {
-+	status = "okay";
++	status = "disabled";
 +};
 +
++/* usb1 = USB-A host connector (RTL8153 etc.); vbus GPIOAO_5 ownership TBD */
 +&usb1 {
 +	status = "okay";
++	dr_mode = "host";
 +};
 +
 +&usb1_phy {
