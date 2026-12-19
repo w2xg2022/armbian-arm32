@@ -21,11 +21,16 @@ GOVERNOR=ondemand
 
 SKIP_BOOTSPLASH="yes"
 
+# 6.18 冒烟分支：先看主线 linux-6.18.y 能否编过、meson8b
+# machine/clk/pinctrl/mmc/lima/drm/usb 符号是否仍在。板级 DTS 补丁
+# 单独放在 archive/meson-6.18，6.12 的其余 backport 暂不迁移，待套补丁结果决定。
+declare -g KERNELPATCHDIR="archive/meson-6.18"
+
 case $BRANCH in
 
 	current)
-		declare -g KERNEL_MAJOR_MINOR="6.12"
-		declare -g KERNELBRANCH="tag:v6.12.28" # frozen on this version
+		declare -g KERNEL_MAJOR_MINOR="6.18"
+		declare -g KERNELBRANCH="branch:linux-6.18.y" # mainline stable, 冒烟
 		;;
 esac
 
