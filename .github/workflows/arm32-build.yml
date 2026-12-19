@@ -53,6 +53,11 @@ on:
         required: false
         default: false
         type: boolean
+      ref:
+        description: "检出的仓库分支（git ref，区别于上面的内核分支）"
+        required: true
+        default: "main"
+        type: string
 
 permissions:
   contents: write
@@ -75,6 +80,7 @@ jobs:
       - name: 取出本仓库
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ inputs.ref }}
           fetch-depth: 1
 
       - name: 安装构建依赖
