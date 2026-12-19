@@ -10,7 +10,7 @@
 | 板卡 ID | 名称 | SoC | 内核分支 | 状态 |
 | --- | --- | --- | --- | --- |
 | `rk3288-digital-reflection` | Digital Reflection RK3288（DR-RK3288） | RK3288（4×Cortex-A17，2GB） | `current`（6.18.y） | 可用，需自行验证 |
-| `aml-s805-gamestick` | S805 HDMI 游戏棒（M950 主板） | S805 / meson8b（4×Cortex-A5，1GB） | `current`（6.12.28 冻结） | 试亮中，未实机验证 |
+| `s805-m950` | S805-M950 HDMI 游戏棒 | S805 / meson8b（4×Cortex-A5，1GB） | `current`（6.12.28 冻结） | SSH 可通；HDMI 主线未支援 |
 
 ## 云编译（推荐）
 
@@ -18,10 +18,10 @@
 
 ```bash
 gh workflow run arm32-build.yml -R w2xg2022/armbian-arm32 \
-  -f board=aml-s805-gamestick -f target=build -f branch=current -f release=trixie -f ui=minimal
+  -f board=s805-m950 -f target=build -f branch=current -f release=trixie -f ui=minimal -f compress=gz
 ```
 
-- `target=kernel` 只编内核 deb（含 `linux-dtb-*`），`target=build` 出整包 `.img.xz`。
+- `target=kernel` 只编内核 deb（含 `linux-dtb-*`），`target=build` 出整包镜像（`compress` 选 `gz`/`xz`/`zst`，s805-m950 预设 `gz`）。
 - 直接用本 fork 的框架树编译（上游 `action.yml` 会去拉 armbian/build，用不到本仓库的板卡与补丁）。
 - 产物默认放 Actions artifact（保留 14 天）；勾 `publish_release` 才发到 Release。
 - 新增板卡要同步把板卡 ID 加进 workflow 的 `board` 下拉。
@@ -34,21 +34,21 @@ gh workflow run arm32-build.yml -R w2xg2022/armbian-arm32 \
    —— 板卡 dts。这个目录受 `0000.patching_config.yaml` 里的 `dts-directories` 机制管理：
    构建时框架会把 `dt/` 下的 dts 原样拷进 `arch/arm/boot/dts/rockchip/`，并自动改 Makefile，
    所以**不需要**自己写 Makefile 补丁。
-3. `config/boards/aml-s805-gamestick.tvb` + `config/bootenv/aml-s805-gamestick.txt`
-   —— S805 游戏棒板级配置，bootenv 指向 `/dtb/meson8b-gamestick.dtb`。
+3. `config/boards/s805-m950.tvb` + `config/bootenv/s805-m950.txt`
+   —— S805 游戏棒板级配置，bootenv 指向 `/dtb/meson8b-s805-m950.dtb`。
    **棒子的原厂 u-boot 不读 `s805_autoscript`**：开机命令写死为
    `fatload mmc 0 ${loadaddr} kernel.img; bootm`。所以板级配置额外做三件事：
-   - BSP 装 `gamestick-mkkernelimg`，把 `uImage + initrd + dtb` 组成 Android boot image `/boot/kernel.img`
+   - BSP 装 `s805-m950-mkkernelimg`，把 `uImage + initrd + dtb` 组成 Android boot image `/boot/kernel.img`
      （布局与原厂可开机固件一致，已用原厂 kernel.img 拆开重组验证逐字节相同）；
-     initramfs 的 `post-update.d/zz-gamestick-kernelimg` 让内核/initrd 更新后自动重建。
-   - initramfs `init-top/gamestick-vendor-cmdline`：原厂 u-boot 传的是 Android 参数
+     initramfs 的 `post-update.d/zz-s805-m950-kernelimg` 让内核/initrd 更新后自动重建。
+   - initramfs `init-top/s805-m950-vendor-cmdline`：原厂 u-boot 传的是 Android 参数
      （`rootfstype=ramfs`、没有 `root=`），改回 `LABEL=armbi_root` + ext4。
    - eMMC 上没有能用的 bootloader（插卡开机会掉进 USB 刷机模式「WorldCup Device」），
-     所以镜像开头写入 `packages/blobs/meson/aml-s805-gamestick/u-boot-sd.bin`
+     所以镜像开头写入 `packages/blobs/meson/s805-m950/u-boot-sd.bin`
      （取自原厂可开机 SD 固件的 U-Boot 2015.01，MBR 分区表区已清零）。
    - boot 分区类型由框架默认的 0xEA 改成 0x0C，Windows 能直接挂载；改 `armbianEnv.txt` 的
-     `dtb_file=` 后要在棒子上跑一次 `gamestick-mkkernelimg` 才会进 kernel.img。
-4. `patch/kernel/archive/meson-6.12/gamestick-0001-add-dts.patch`
+     `dtb_file=` 后要在棒子上跑一次 `s805-m950-mkkernelimg` 才会进 kernel.img。
+4. `patch/kernel/archive/meson-6.12/s805-m950-0001-add-dts.patch`
    —— 游戏棒 dts（以 `meson8b-mxq.dts` 为底：去网卡、加 HDMI/HDMI 音频、USB-A 供电 GPIOAO_5、
    GPIOAO_1 状态灯默认 heartbeat 闪烁、红外接收；不启用 eMMC）。meson-6.12 没有 `dt/` 机制，
    按该目录惯例用补丁加 dts + Makefile 一行；Makefile 那行插在 `meson8b-ec100` 前面，
