@@ -5,8 +5,8 @@ Subject: ARM: dts: meson8b: add S805 game stick board
 
 ---
  arch/arm/boot/dts/amlogic/Makefile            |   1 +
- .../boot/dts/amlogic/meson8b-gamestick.dts    | 258 ++++++++++++++++++
- 2 files changed, 259 insertions(+)
+ .../boot/dts/amlogic/meson8b-gamestick.dts    | 231 +
+ 2 files changed, 232 insertions(+)
  create mode 100644 arch/arm/boot/dts/amlogic/meson8b-gamestick.dts
 
 diff --git a/arch/arm/boot/dts/amlogic/Makefile b/arch/arm/boot/dts/amlogic/Makefile
@@ -22,10 +22,10 @@ index a843107..1cc0169 100644
  	meson8b-odroidc1.dtb \
 diff --git a/arch/arm/boot/dts/amlogic/meson8b-gamestick.dts b/arch/arm/boot/dts/amlogic/meson8b-gamestick.dts
 new file mode 100644
-index 0000000..68f0723
+index 0000000..0000000
 --- /dev/null
 +++ b/arch/arm/boot/dts/amlogic/meson8b-gamestick.dts
-@@ -0,0 +1,258 @@
+@@ -0,0 +1,231 @@
 +// SPDX-License-Identifier: GPL-2.0 OR MIT
 +/*
 + * Amlogic S805 HDMI game stick (M950 board, 1 GiB RAM).
@@ -59,17 +59,6 @@ index 0000000..68f0723
 +	memory {
 +		device_type = "memory";
 +		reg = <0x40000000 0x40000000>;
-+	};
-+
-+	hdmi-connector {
-+		compatible = "hdmi-connector";
-+		type = "a";
-+
-+		port {
-+			hdmi_connector_in: endpoint {
-+				remote-endpoint = <&hdmi_tx_tmds_out>;
-+			};
-+		};
 +	};
 +
 +	leds {
@@ -106,13 +95,6 @@ index 0000000..68f0723
 +			};
 +		};
 +
-+		dai-link-2 {
-+			sound-dai = <&aiu AIU_HDMI CTRL_OUT>;
-+
-+			codec-0 {
-+				sound-dai = <&hdmi_tx 0>;
-+			};
-+		};
 +	};
 +
 +	usb_vbus: regulator-usb-vbus {
@@ -202,18 +184,6 @@ index 0000000..68f0723
 +
 +&cpu0 {
 +	cpu-supply = <&vcck>;
-+};
-+
-+&hdmi_tx {
-+	status = "okay";
-+	pinctrl-0 = <&hdmi_hpd_pins>, <&hdmi_i2c_pins>;
-+	pinctrl-names = "default";
-+};
-+
-+&hdmi_tx_tmds_port {
-+	hdmi_tx_tmds_out: endpoint {
-+		remote-endpoint = <&hdmi_connector_in>;
-+	};
 +};
 +
 +&ir_receiver {
