@@ -17,6 +17,20 @@ BOOTENV_FILE="aml-s805-gamestick.txt"
 BOOTSIZE="512"
 BOOTFS_TYPE="fat"
 
+# Mesa userspace GL for the Mali-450 (lima kernel driver). Verified on-board:
+# eglinfo reports EGL driver "lima", renderer "Mali450", OpenGL ES 2.0, and the
+# headless peglgears stress loop runs without lima faults. The rest of the mesa
+# dependency chain (gbm, gallium, glesv1/v2 ABI, drm, wayland/xcb/X11) is
+# resolved automatically by apt.
+function post_family_config__aml_s805_gamestick_mesa() {
+	add_packages_to_image \
+		"libgl1-mesa-dri" \
+		"libegl-mesa0" \
+		"libglx-mesa0" \
+		"libgles2" \
+		"mesa-utils-bin"
+}
+
 # BSP：kernel.img 生成脚本 + initramfs 钩子（内核/initrd 更新时自动重建 kernel.img）
 function post_family_tweaks_bsp__aml_s805_gamestick_kernelimg() {
 	display_alert "$BOARD" "Installing kernel.img tooling for vendor u-boot" "info"
