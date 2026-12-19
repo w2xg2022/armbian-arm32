@@ -14,17 +14,23 @@
 
 ## 云编译（推荐）
 
-`.github/workflows/arm32-build.yml`（Actions 里叫「arm32: 编译内核/固件」），手动触发：
+三个独立 workflow，均在本 fork 框架树内编译（上游 `action.yml` 会去拉 armbian/build，用不到本仓库的板卡与补丁）：
+
+| Workflow | 指令 | 产物 |
+| --- | --- | --- |
+| `build-kernel.yml`（Build Kernel (armhf)） | `compile.sh kernel` | 内核 deb（`linux-image`/`linux-dtb`/`linux-headers`） |
+| `build-userspace.yml`（Build Userspace (armhf rootfs)） | `compile.sh rootfs` | 用户空间 rootfs 缓存 `cache/rootfs/*.tar.zst` |
+| `build-firmware.yml`（Build Firmware (armhf image)） | `compile.sh build` | 完整镜像 `output/images/*.img.gz`＋sha，自动发布正式 Release |
+
+手动触发示例（固件）：
 
 ```bash
-gh workflow run arm32-build.yml -R w2xg2022/armbian-arm32 \
-  -f board=s805-m950 -f target=build -f branch=current -f release=trixie -f ui=minimal -f compress=gz
+gh workflow run build-firmware.yml -R w2xg2022/armbian-arm32 \
+  -f board=s805-m950 -f branch=current -f release=trixie -f ui=minimal -f compress=gz
 ```
 
-- `target=kernel` 只编内核 deb（含 `linux-dtb-*`），`target=build` 出整包镜像（`compress` 选 `gz`/`xz`/`zst`，s805-m950 预设 `gz`）。
-- 直接用本 fork 的框架树编译（上游 `action.yml` 会去拉 armbian/build，用不到本仓库的板卡与补丁）。
-- 产物默认放 Actions artifact（保留 14 天）；勾 `publish_release` 才发到 Release。
-- 新增板卡要同步把板卡 ID 加进 workflow 的 `board` 下拉。
+- kernel / userspace 产物放 Actions artifact（保留 14 天）；firmware 除 artifact 外，按 `Armbian_<release>_armhf_<ui>_<YYYY.MM>` tag 发布到正式 Release，同 tag 重编覆盖资产。
+- 新增板卡要把板卡 ID 同步加进三个 workflow 的 `board` 下拉。
 
 ## 本仓库新增的内容
 

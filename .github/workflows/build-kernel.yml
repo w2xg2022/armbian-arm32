@@ -1,0 +1,109 @@
+# Build the armhf kernel packages (linux-image / linux-dtb / linux-headers .deb).
+# Runs inside this fork's own framework tree, so config/boards and patch/kernel
+# changes here take effect.
+name: "Build Kernel (armhf)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: "Board ID (file name under config/boards, without extension)"
+        required: true
+        default: "s805-m950"
+        type: choice
+        options:
+          - s805-m950
+          - aml-s805-mxq
+          - rk3288-digital-reflection
+      branch:
+        description: "Kernel branch (BRANCH)"
+        required: true
+        default: "current"
+        type: choice
+        options:
+          - current
+          - edge
+      release:
+        description: "User space distribution (RELEASE)"
+        required: true
+        default: "trixie"
+        type: choice
+        options:
+          - trixie
+          - bookworm
+          - noble
+      ref:
+        description: "Repository ref to check out (git ref, distinct from the kernel branch above)"
+        required: true
+        default: "main"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Free up runner disk space
+        uses: descriptinc/free-disk-space@1b4b157593c6801212a2ed488c205e0a810b4592 # main
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Checkout this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo ./compile.sh requirements
+          sudo chown -R "$USER:$USER" .
+
+      - name: Compile kernel
+        env:
+          IN_BOARD: ${{ inputs.board }}
+          IN_BRANCH: ${{ inputs.branch }}
+          IN_RELEASE: ${{ inputs.release }}
+        run: |
+          set -euo pipefail
+          # KERNEL_BTF=no: runner RAM is not enough to build BTF.
+          ./compile.sh kernel \
+            BOARD="$IN_BOARD" BRANCH="$IN_BRANCH" RELEASE="$IN_RELEASE" \
+            KERNEL_CONFIGURE=no KERNEL_BTF=no \
+            PREFER_DOCKER=no SHARE_LOG=no EXPERT=yes
+
+      - name: Collect kernel packages
+        id: collect
+        env:
+          IN_BOARD: ${{ inputs.board }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find output/debs -type f -name 'linux-*.deb' -exec cp -v {} dist/ \;
+          ls -la dist
+          [[ -n "$(ls -A dist)" ]] || { echo "::error::No kernel packages found"; exit 1; }
+          echo "name=${IN_BOARD}-kernel-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Actions artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.collect.outputs.name }}
+          path: dist/
+          compression-level: 0
+          retention-days: 14
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ github.run_id }}
+          path: output/logs/
+          retention-days: 7

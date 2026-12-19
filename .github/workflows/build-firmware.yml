@@ -1,0 +1,149 @@
+# Build the full armhf firmware image (.img.gz/.img.xz/.img.zst + sha) and
+# publish it to a formal GitHub Release. Runs inside this fork's own framework tree.
+name: "Build Firmware (armhf image)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      board:
+        description: "Board ID (file name under config/boards, without extension)"
+        required: true
+        default: "s805-m950"
+        type: choice
+        options:
+          - s805-m950
+          - aml-s805-mxq
+          - rk3288-digital-reflection
+      branch:
+        description: "Kernel branch (BRANCH)"
+        required: true
+        default: "current"
+        type: choice
+        options:
+          - current
+          - edge
+      release:
+        description: "User space distribution (RELEASE)"
+        required: true
+        default: "trixie"
+        type: choice
+        options:
+          - trixie
+          - bookworm
+          - noble
+      ui:
+        description: "minimal = trimmed; server = full command line"
+        required: true
+        default: "minimal"
+        type: choice
+        options:
+          - minimal
+          - server
+      compress:
+        description: "Image compression format"
+        required: true
+        default: "gz"
+        type: choice
+        options:
+          - gz
+          - xz
+          - zst
+      ref:
+        description: "Repository ref to check out (git ref, distinct from the kernel branch above)"
+        required: true
+        default: "main"
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Free up runner disk space
+        uses: descriptinc/free-disk-space@1b4b157593c6801212a2ed488c205e0a810b4592 # main
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Checkout this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo ./compile.sh requirements
+          sudo chown -R "$USER:$USER" .
+
+      - name: Compile firmware image
+        env:
+          IN_BOARD: ${{ inputs.board }}
+          IN_BRANCH: ${{ inputs.branch }}
+          IN_RELEASE: ${{ inputs.release }}
+          IN_UI: ${{ inputs.ui }}
+          IN_COMPRESS: ${{ inputs.compress }}
+        run: |
+          set -euo pipefail
+          if [[ "$IN_UI" == "minimal" ]]; then MINIMAL=yes; else MINIMAL=no; fi
+          # KERNEL_BTF=no: runner RAM is not enough to build BTF; keep NetworkManager/nmtui.
+          ./compile.sh build \
+            BOARD="$IN_BOARD" BRANCH="$IN_BRANCH" RELEASE="$IN_RELEASE" \
+            BUILD_MINIMAL="$MINIMAL" BUILD_DESKTOP=no \
+            KERNEL_CONFIGURE=no KERNEL_BTF=no \
+            NETWORKING_STACK=network-manager \
+            COMPRESS_OUTPUTIMAGE="sha,img,${IN_COMPRESS}" \
+            PREFER_DOCKER=no SHARE_LOG=no EXPERT=yes
+
+      - name: Collect firmware image
+        id: collect
+        env:
+          IN_BOARD: ${{ inputs.board }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find output/images -maxdepth 1 -type f \( -name '*.img.gz' -o -name '*.img.xz' -o -name '*.img.zst' -o -name '*.sha' -o -name '*.txt' \) -exec cp -v {} dist/ \;
+          ls -la dist
+          [[ -n "$(ls -A dist)" ]] || { echo "::error::No firmware image found"; exit 1; }
+          echo "name=${IN_BOARD}-firmware-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Actions artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.collect.outputs.name }}
+          path: dist/
+          compression-level: 0
+          retention-days: 14
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IN_RELEASE: ${{ inputs.release }}
+          IN_UI: ${{ inputs.ui }}
+        run: |
+          set -euo pipefail
+          TAG="Armbian_${IN_RELEASE}_armhf_${IN_UI}_$(date -u +%Y.%m)"
+          NOTES=$(printf '### Armbian firmware image\n- Architecture: armhf (arm32)\n- Default user: `root` / password: `1234`\n- Built by armbian-arm32 Actions run %s; not validated on hardware.' "${GITHUB_RUN_ID}")
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists; refreshing assets."
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            echo "Creating release $TAG."
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" --notes "$NOTES" --latest
+          fi
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ github.run_id }}
+          path: output/logs/
+          retention-days: 7
