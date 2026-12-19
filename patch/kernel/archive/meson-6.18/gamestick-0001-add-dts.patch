@@ -10,14 +10,14 @@ Subject: ARM: dts: meson8b: add S805 game stick board
 
 
 diff --git a/arch/arm/boot/dts/amlogic/Makefile b/arch/arm/boot/dts/amlogic/Makefile
-index 3c8a1e8..94aff14 100644
+index 3c8a1e8..9dfc75f 100644
 --- a/arch/arm/boot/dts/amlogic/Makefile
 +++ b/arch/arm/boot/dts/amlogic/Makefile
 @@ -2,6 +2,7 @@
  dtb-$(CONFIG_MACH_MESON8) += \
  	meson8-minix-neo-x8.dtb \
  	meson8-fernsehfee3.dtb \
-+	meson8b-gamestick.dtb
++	meson8b-gamestick.dtb \
  	meson8b-ec100.dtb \
  	meson8b-mxq.dtb \
  	meson8b-odroidc1.dtb \
