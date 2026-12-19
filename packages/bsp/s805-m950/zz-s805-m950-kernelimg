@@ -1,5 +1,5 @@
 #!/bin/sh
 # initramfs 更新后（排在 99-uboot 之后）重新生成原厂 u-boot 要读的 /boot/kernel.img
 # 参数：$1 内核版本，$2 initrd 路径
-[ -x /usr/sbin/gamestick-mkkernelimg ] || exit 0
-/usr/sbin/gamestick-mkkernelimg "$1" "$2"
+[ -x /usr/sbin/s805-m950-mkkernelimg ] || exit 0
+/usr/sbin/s805-m950-mkkernelimg "$1" "$2"

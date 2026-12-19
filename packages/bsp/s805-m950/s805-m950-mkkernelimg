@@ -7,7 +7,7 @@
 # kernel.img = uImage（kernel 段）+ initrd（ramdisk 段）+ dtb（second 段），
 # 与原厂可开机固件的布局一致（page 2048，各段地址照抄原厂）。
 #
-# 用法：gamestick-mkkernelimg [内核版本] [initrd 路径]
+# 用法：s805-m950-mkkernelimg [内核版本] [initrd 路径]
 #   initramfs 的 post-update.d 钩子会自动调用；BOOT_DIR 可覆盖 /boot（打包时用）。
 set -e
 
@@ -23,12 +23,12 @@ if [ -z "$INITRD" ] || [ ! -f "$INITRD" ]; then
 fi
 
 DTB_REL="$(sed -n 's/^dtb_file=//p' "$BOOT/armbianEnv.txt" 2> /dev/null | tail -n 1)"
-DTB="$BOOT/${DTB_REL:-/dtb/meson8b-gamestick.dtb}"
+DTB="$BOOT/${DTB_REL:-/dtb/meson8b-s805-m950.dtb}"
 KERNEL="$BOOT/uImage"
 OUT="$BOOT/kernel.img"
 
 for f in "$KERNEL" "$INITRD" "$DTB"; do
-	[ -f "$f" ] || { echo "gamestick-mkkernelimg: 缺少 $f，跳过" >&2; exit 0; }
+	[ -f "$f" ] || { echo "s805-m950-mkkernelimg: 缺少 $f，跳过" >&2; exit 0; }
 done
 
 le32() {
@@ -42,8 +42,8 @@ pad() { r=$(($1 % PAGE)); [ "$r" -eq 0 ] && echo 0 || echo $((PAGE - r)); }
 # 原厂 u-boot（基于 2015.01）会把这里的 cmdline 接在它自己的 bootargs 后面；
 # 同名参数以后出现的为准，用来盖掉它的 console=ttyS0、rootfstype=ramfs、init=/init。
 # 最后一个 console= 成为 /dev/console，所以 tty1 放最后，开机信息才会显示在 HDMI 上。
-CMDLINE="${GAMESTICK_CMDLINE:-root=LABEL=armbi_root rootfstype=ext4 rootwait rw init=/sbin/init console=ttyAML0,115200n8 console=tty1 consoleblank=0 loglevel=7 usbcore.autosuspend=-1}"
-[ "${#CMDLINE}" -lt 512 ] || { echo "gamestick-mkkernelimg: cmdline 过长" >&2; exit 1; }
+CMDLINE="${M950_CMDLINE:-root=LABEL=armbi_root rootfstype=ext4 rootwait rw init=/sbin/init console=ttyAML0,115200n8 console=tty1 consoleblank=0 loglevel=7 usbcore.autosuspend=-1}"
+[ "${#CMDLINE}" -lt 512 ] || { echo "s805-m950-mkkernelimg: cmdline 过长" >&2; exit 1; }
 
 ks=$(stat -c %s "$KERNEL")
 rs=$(stat -c %s "$INITRD")
@@ -75,4 +75,4 @@ TMP="$OUT.tmp"
 } > "$TMP"
 mv -f "$TMP" "$OUT"
 sync
-echo "gamestick-mkkernelimg: 已生成 $OUT（$(basename "$INITRD")，${DTB_REL:-/dtb/meson8b-gamestick.dtb}）"
+echo "s805-m950-mkkernelimg: 已生成 $OUT（$(basename "$INITRD")，${DTB_REL:-/dtb/meson8b-s805-m950.dtb}）"
