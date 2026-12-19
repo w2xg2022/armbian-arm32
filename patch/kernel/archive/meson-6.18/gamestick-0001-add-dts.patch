@@ -13,10 +13,9 @@ diff --git a/arch/arm/boot/dts/amlogic/Makefile b/arch/arm/boot/dts/amlogic/Make
 index a843107..1cc0169 100644
 --- a/arch/arm/boot/dts/amlogic/Makefile
 +++ b/arch/arm/boot/dts/amlogic/Makefile
-@@ -3,6 +3,7 @@ dtb-$(CONFIG_MACH_MESON6) += \
- 	meson6-atv1200.dtb
- dtb-$(CONFIG_MACH_MESON8) += \
+@@ -2,5 +2,6 @@ dtb-$(CONFIG_MACH_MESON8) += \
  	meson8-minix-neo-x8.dtb \
+ 	meson8-fernsehfee3.dtb \
 +	meson8b-gamestick.dtb \
  	meson8b-ec100.dtb \
  	meson8b-mxq.dtb \
