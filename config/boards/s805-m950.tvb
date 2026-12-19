@@ -4,6 +4,8 @@ BOARD_VENDOR="amlogic"
 BOARDFAMILY="meson8b"
 BOARD_MAINTAINER=""
 INTRODUCED="2022"
+# 系統主機名（寫 /etc/hostname 與 /etc/hosts，DHCP hostname 跟著走）
+HOST="armbian"
 KERNEL_TARGET="current"
 KERNEL_TEST_TARGET="current"
 BOOTCONFIG="none"
@@ -66,4 +68,15 @@ function pre_umount_final_image__s805_m950_kernelimg() {
 	fi
 	[[ -f "${MOUNT}/boot/kernel.img" ]] || exit_with_error "kernel.img was not generated"
 	display_alert "$BOARD" "kernel.img ready: $(stat -c %s "${MOUNT}/boot/kernel.img") bytes" "info"
+}
+
+# 成品檔名：Armbian_<revision>_<vendor>_<board>_<release>_<kernel>_<variant>_<date>
+# 例：Armbian_26.11.0_amlogic_s805-m950_trixie_6.12.28_minimal_2026.12.19
+function post_calculate_image_version__s805_m950_name() {
+	local kv="${IMAGE_INSTALLED_KERNEL_VERSION/-$LINUXFAMILY/}"
+	local rev="${REVISION%-trunk}"
+	local date_seg="$(date +%Y.%m.%d)"
+	local variant="server"
+	[[ $BUILD_MINIMAL == yes ]] && variant="minimal"
+	calculated_image_version="Armbian_${rev}_${BOARD_VENDOR}_${BOARD}_${RELEASE}_${kv}_${variant}_${date_seg}"
 }

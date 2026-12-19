@@ -20,6 +20,12 @@ function calculate_image_version() {
 	[[ $BUILD_DESKTOP == yes ]] && calculated_image_version=${calculated_image_version}_desktop
 	[[ $BUILD_MINIMAL == yes ]] && calculated_image_version=${calculated_image_version}_minimal
 	[[ $ROOTFS_TYPE == nfs ]] && calculated_image_version=${calculated_image_version}_nfsboot
+
+	# 板級 hook：可在命名前覆寫整個 calculated_image_version（成品檔名）
+	call_extension_method "post_calculate_image_version" <<- 'POST_CALCULATE_IMAGE_VERSION'
+		*board hook: rewrite calculated_image_version before the image is named*
+	POST_CALCULATE_IMAGE_VERSION
+
 	display_alert "Calculated image version" "${calculated_image_version}" "debug"
 }
 
