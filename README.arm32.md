@@ -29,8 +29,16 @@ gh workflow run build-firmware.yml -R w2xg2022/armbian-arm32 \
   -f board=s805-m950 -f branch=current -f release=trixie -f ui=minimal -f compress=gz
 ```
 
-- kernel / userspace 产物放 Actions artifact（保留 14 天）；firmware 除 artifact 外，按 `Armbian_<release>_armhf_<ui>_<YYYY.MM>` tag 发布到正式 Release，同 tag 重编覆盖资产。
+- kernel / userspace 产物放 Actions artifact（保留 14 天）；firmware 除 artifact 外，按 `Armbian32_<release>_armhf_<ui>_<YYYY.MM>` tag 发布到正式 Release，同 tag 重编覆盖资产。
 - 新增板卡要把板卡 ID 同步加进三个 workflow 的 `board` 下拉。
+
+## 分支与上游同步
+
+- `dev`：工作线。适配新型号前（经通知）先**保留自有 commit，merge 上游 `armbian/build` 新 commit**，再在 `dev` 上做板级适配与固件编译；适配期间不回头同步上游。
+- `main`：对外发布线。`dev` 上新型号固件编译、验证稳定后，再同步回 `main`；`main` 可被外人 fork。
+- 上游同步只在 `dev` 进行；`main` 不直接对上游合并，只接收 `dev` 已验证的成果。
+- 板级配置、补丁、blob、自家 workflow 与 README 属于本仓库自有资产，merge 上游时保留；对上游框架脚本的局部改动需在新版上游上重新核对。
+- 现有 `linux-6.18` 为历史冒烟分支，后续并入 `dev`。
 
 ## 本仓库新增的内容
 
