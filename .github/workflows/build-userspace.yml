@@ -77,7 +77,6 @@ jobs:
           ./compile.sh rootfs \
             BOARD="$IN_BOARD" RELEASE="$IN_RELEASE" \
             BUILD_MINIMAL="$MINIMAL" BUILD_DESKTOP=no \
-            NETWORKING_STACK=network-manager \
             PREFER_DOCKER=no SHARE_LOG=no EXPERT=yes
 
       - name: Collect rootfs tarball

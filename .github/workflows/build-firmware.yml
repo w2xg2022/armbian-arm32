@@ -93,12 +93,11 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$IN_UI" == "minimal" ]]; then MINIMAL=yes; else MINIMAL=no; fi
-          # KERNEL_BTF=no: runner RAM is not enough to build BTF; keep NetworkManager/nmtui.
+          # KERNEL_BTF=no: runner RAM is not enough to build BTF; minimal defaults to systemd-networkd.
           ./compile.sh build \
             BOARD="$IN_BOARD" BRANCH="$IN_BRANCH" RELEASE="$IN_RELEASE" \
             BUILD_MINIMAL="$MINIMAL" BUILD_DESKTOP=no \
             KERNEL_CONFIGURE=no KERNEL_BTF=no \
-            NETWORKING_STACK=network-manager \
             COMPRESS_OUTPUTIMAGE="sha,img,${IN_COMPRESS}" \
             PREFER_DOCKER=no SHARE_LOG=no EXPERT=yes
 
