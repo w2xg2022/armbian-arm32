@@ -20,7 +20,7 @@
 </thead>
 <tbody>
 <tr>
-<td>未知</td><td>M950 游戏棒</td><td>S805 / meson8b（4×Cortex-A5）</td><td>1+0GB TF卡</td><td><code>s805-m950</code></td><td><a href="https://github.com/w2xg2022/armbian-arm32/releases/latest">Releases</a><br>（trixie）</td><td>`current` 6.12.28 冻结；<br>initramfs 交棒修法已固化进 BSP；<br>meson8b HDMI 主线内核未支援，目前支持 6.12.X。</td>
+<td>未知</td><td>M950 游戏棒</td><td>S805 / meson8b（4×Cortex-A5）</td><td>1+0GB TF卡</td><td><code>s805-m950</code></td><td><a href="https://github.com/w2xg2022/armbian-arm32/releases/latest">Releases</a><br>（trixie）</td><td>meson8b HDMI 最新主线内核未支持，目前仅支持 6.12.X。</td>
 </tr>
 </tbody>
 </table>
