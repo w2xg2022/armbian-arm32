@@ -1,8 +1,8 @@
 #!/bin/sh
-# Board initramfs init-bottom hook (replaces the stock udev script).
-# The stock `mount -o move /dev` returns EINVAL on this klibc build; bind /dev
-# into the rootfs instead, falling back to move. Do not nuke/rm /dev: the PID1
-# handoff needs the devtmpfs node set. Verified on-board (test18 / test25).
+# 板级 initramfs init-bottom 钩子（接管 stock 的 udev 脚本）。
+# stock 的 mount -o move /dev 在 klibc 这套编译下回 EINVAL，改成把 /dev bind 进根分区，
+# 失败再退回 move。不要 nuke/删 /dev：后面的 PID1 繁道要用这套 devtmpfs 节点。
+#（test18 / test25 实板验证）
 PREREQS=""
 prereqs() { echo "$PREREQS"; }
 case "$1" in

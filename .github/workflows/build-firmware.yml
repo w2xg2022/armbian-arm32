@@ -1,5 +1,5 @@
-# Build the full armhf firmware image (.img.gz/.img.xz/.img.zst + sha) and
-# publish it to a formal GitHub Release. Runs inside this fork's own framework tree.
+# 构建完整 armhf 固件映像（.img.gz/.img.xz/.img.zst + sha）并发布到正式 GitHub Release。
+# 在本 fork 自己的框架树里跑。
 name: "Build Firmware (armhf image)"
 
 on:
@@ -93,7 +93,7 @@ jobs:
         run: |
           set -euo pipefail
           if [[ "$IN_UI" == "minimal" ]]; then MINIMAL=yes; else MINIMAL=no; fi
-          # KERNEL_BTF=no: runner RAM is not enough to build BTF; minimal defaults to systemd-networkd.
+          # KERNEL_BTF=no：跑批机器内存不够编 BTF；minimal 由框架默认选 systemd-networkd。
           ./compile.sh build \
             BOARD="$IN_BOARD" BRANCH="$IN_BRANCH" RELEASE="$IN_RELEASE" \
             BUILD_MINIMAL="$MINIMAL" BUILD_DESKTOP=no \

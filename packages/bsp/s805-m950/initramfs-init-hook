@@ -1,8 +1,8 @@
 #!/bin/sh
-# Board initramfs hook: copy this BSP's overridden /init (PID1 handoff) into the initrd.
-# The template lives under /usr/share/armbian (owned by this BSP, not a distro package),
-# so this does not overwrite any file shipped by initramfs-tools-core. Runs after the
-# stock init template is copied (mkinitramfs copies /usr/share/.../init first, hooks later).
+# 板级 initramfs 钩子：把本 BSP 的 /init 覆本（PID1 繁道版）拷进 initrd。
+# 模板放在 /usr/share/armbian（属本 BSP，不是发行版套件的文件），
+# 所以不会覆盖 initramfs-tools-core 已安装的任何文件。
+# mkinitramfs 先拷 stock 的 init 模板、再跑 hook，这里拷进去正好盖在后面。
 if [ "$1" = "prereqs" ]; then exit 0; fi
 
 . /usr/share/initramfs-tools/hook-functions
