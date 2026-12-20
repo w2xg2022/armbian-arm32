@@ -32,6 +32,15 @@ function post_family_config__s805_m950_mesa() {
 		"mesa-utils-bin"
 }
 
+# 框架瘦身会删掉 /usr/share/{man,doc,locale,consolefonts,X11} 之类（板上 dpkg --verify 有
+# 八千多项 missing），console-setup 的 ckbcomp 找不到 rules/base 必然失败并在开机画面留 FAILED。
+# 游戏棒没有键盘，直接遮掉这个服务（实板验证 mask 后 0 failed units）。
+function post_family_tweaks_bsp__s805_m950_mask_console_setup() {
+	display_alert "$BOARD" "Masking console-setup.service (trimmed image has no XKB data)" "info"
+	install -d "$destination/etc/systemd/system"
+	ln -sf /dev/null "$destination/etc/systemd/system/console-setup.service"
+}
+
 # BSP：kernel.img 生成脚本 + initramfs 钩子（内核/initrd 更新时自动重建 kernel.img）
 function post_family_tweaks_bsp__s805_m950_kernelimg() {
 	display_alert "$BOARD" "Installing kernel.img tooling for vendor u-boot" "info"
