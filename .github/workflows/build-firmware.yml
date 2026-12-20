@@ -129,8 +129,8 @@ jobs:
           IN_UI: ${{ inputs.ui }}
         run: |
           set -euo pipefail
-          TAG="Armbian_${IN_RELEASE}_armhf_${IN_UI}_$(date -u +%Y.%m)"
-          NOTES=$(printf '### Armbian firmware image\n- Architecture: armhf (arm32)\n- Default user: `root` / password: `1234`\n- Built by armbian-arm32 Actions run %s; not validated on hardware.' "${GITHUB_RUN_ID}")
+          TAG="Armbian32_${IN_RELEASE}_armhf_${IN_UI}_$(date -u +%Y.%m)"
+          NOTES=$(printf '### Armbian32 armhf firmware image\n- Architecture: armhf (arm32)\n- Default user: `root` / password: `1234`\n- Built by armbian-arm32 Actions run %s; not validated on hardware.' "${GITHUB_RUN_ID}")
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             echo "Release $TAG exists; refreshing assets."
             gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"

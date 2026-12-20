@@ -70,13 +70,13 @@ function pre_umount_final_image__s805_m950_kernelimg() {
 	display_alert "$BOARD" "kernel.img ready: $(stat -c %s "${MOUNT}/boot/kernel.img") bytes" "info"
 }
 
-# 成品檔名：Armbian_<revision>_<vendor>_<board>_<release>_<kernel>_<variant>_<date>
-# 例：Armbian_26.11.0_amlogic_s805-m950_trixie_6.12.28_minimal_2026.12.19
+# 成品檔名：Armbian32_<revision>_<vendor>_<board>_<release>_<kernel>_<variant>_<date>
+# 例：Armbian32_26.11.0_amlogic_s805-m950_trixie_6.12.28_minimal_2026.12.19
 function post_calculate_image_version__s805_m950_name() {
 	local kv="${IMAGE_INSTALLED_KERNEL_VERSION/-$LINUXFAMILY/}"
 	local rev="${REVISION%-trunk}"
 	local date_seg="$(date +%Y.%m.%d)"
 	local variant="server"
 	[[ $BUILD_MINIMAL == yes ]] && variant="minimal"
-	calculated_image_version="Armbian_${rev}_${BOARD_VENDOR}_${BOARD}_${RELEASE}_${kv}_${variant}_${date_seg}"
+	calculated_image_version="Armbian32_${rev}_${BOARD_VENDOR}_${BOARD}_${RELEASE}_${kv}_${variant}_${date_seg}"
 }
