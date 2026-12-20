@@ -15,15 +15,12 @@
 <table>
 <thead>
 <tr>
-<th nowrap>品牌</th><th nowrap>型号</th><th nowrap>芯片</th><th nowrap>容量</th><th nowrap>机型代号</th><th nowrap>固件</th><th>备注</th>
+<th>品牌</th><th>型号</th><th>芯片</th><th>容量</th><th>机型代号</th><th>固件</th><th>备注</th>
 </tr>
 </thead>
 <tbody>
 <tr>
-<td nowrap>Digital Reflection</td><td nowrap>DR-RK3288</td><td nowrap>RK3288（4×Cortex-A17）</td><td nowrap>2GB</td><td nowrap><code>rk3288-digital-reflection</code></td><td nowrap><a href="https://github.com/w2xg2022/armbian-arm32/releases/latest">Releases</a><br>（trixie）</td><td nowrap>`current` 冻结版；早期适配，板上状态需自行验证</td>
-</tr>
-<tr>
-<td nowrap>M950</td><td nowrap>S805-M950 HDMI 游戏棒</td><td nowrap>S805 / meson8b（4×Cortex-A5）</td><td nowrap>1GB</td><td nowrap><code>s805-m950</code></td><td nowrap><a href="https://github.com/w2xg2022/armbian-arm32/releases/latest">Releases</a><br>（trixie）</td><td nowrap>`current` 6.12.28 冻结；initramfs 交棒修法已固化进 BSP；meson8b HDMI 在主线内核未支援，无显示输出，网络 / SSH 待板上验证</td>
+<td>未知</td><td>M950 游戏棒</td><td>S805 / meson8b（4×Cortex-A5）</td><td>1GB</td><td><code>s805-m950</code></td><td><a href="https://github.com/w2xg2022/armbian-arm32/releases/latest">Releases</a><br>（trixie）</td><td>`current` 6.12.28 冻结；<br>initramfs 交棒修法已固化进 BSP；<br>meson8b HDMI 在主线内核未支援，无显示输出，网络 / SSH 待板上验证</td>
 </tr>
 </tbody>
 </table>
@@ -77,7 +74,7 @@ sudo env ALLOW_ROOT=yes ./compile.sh requirements
 sudo ./compile.sh build \
   BOARD=<机型代号> BRANCH=current RELEASE=trixie \
   BUILD_MINIMAL=yes BUILD_DESKTOP=no KERNEL_CONFIGURE=no KERNEL_BTF=no \
-  NETWORKING_STACK=network-manager PREFER_DOCKER=no
+  PREFER_DOCKER=no
 ```
 
 本地编译的板级变量、瘦身清单、U-Boot / 设备树踩坑记录等维护细节留存在仓库外的交接文档；上游框架说明见 [armbian/build](https://github.com/armbian/build)。
