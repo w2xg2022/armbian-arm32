@@ -1,0 +1,11 @@
+#!/bin/sh
+# Board initramfs hook: copy this BSP's overridden /init (PID1 handoff) into the initrd.
+# The template lives under /usr/share/armbian (owned by this BSP, not a distro package),
+# so this does not overwrite any file shipped by initramfs-tools-core. Runs after the
+# stock init template is copied (mkinitramfs copies /usr/share/.../init first, hooks later).
+if [ "$1" = "prereqs" ]; then exit 0; fi
+
+. /usr/share/initramfs-tools/hook-functions
+
+cp -p /usr/share/armbian/s805-m950/initramfs-init "${DESTDIR}/init"
+chmod 0755 "${DESTDIR}/init"

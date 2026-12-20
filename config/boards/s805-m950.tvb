@@ -40,13 +40,13 @@ function post_family_tweaks_bsp__s805_m950_kernelimg() {
 	install -D -m 0755 "$bsp/s805-m950-mkkernelimg" "$destination/usr/sbin/s805-m950-mkkernelimg"
 	install -D -m 0755 "$bsp/zz-s805-m950-kernelimg" "$destination/etc/initramfs/post-update.d/zz-s805-m950-kernelimg"
 	install -D -m 0755 "$bsp/s805-m950-vendor-cmdline" "$destination/etc/initramfs-tools/scripts/init-top/s805-m950-vendor-cmdline"
-	# 板级 initramfs 交棒：覆写 initramfs-tools 的 /init 模板。stock klibc run-init
-	# 在本机交棒失败（console 重开 / chroot 路径，test16~24 验证）；板级改为 chroot
-	# 进根分区、以 PID1 直接 exec systemd。update-initramfs 打包时取用此模板。
-	install -D -m 0755 "$bsp/initramfs-init" "$destination/usr/share/initramfs-tools/init"
-	# 覆写 init-bottom 的 stock udev：bind /dev 进根分区（stock move 在本 klibc EINVAL），
-	# 不 nuke /dev，保留交棒所需节点。
-	install -D -m 0755 "$bsp/initramfs-udev-bottom" "$destination/usr/share/initramfs-tools/scripts/init-bottom/udev"
+	# 板级 initramfs 交棒（PID1 繁道，test25 实板验证）：
+	# 不直接覆写 distro 套件拥有的文件（dpkg 拒绝覆盖 udev / initramfs-tools-core 已安装文件）。
+	# 覆本模板放 BSP 自有路径 /usr/share/armbian/，由 /etc 下的 initramfs hook 在打包时拷进
+	# initrd；init-bottom/udev 放 /etc 使用者层，打包时覆盖 /usr/share 同名脚本（/etc 后拷）。
+	install -D -m 0755 "$bsp/initramfs-init" "$destination/usr/share/armbian/s805-m950/initramfs-init"
+	install -D -m 0755 "$bsp/initramfs-init-hook" "$destination/etc/initramfs-tools/hooks/zz-s805-m950-init"
+	install -D -m 0755 "$bsp/initramfs-udev-bottom" "$destination/etc/initramfs-tools/scripts/init-bottom/udev"
 }
 
 # 原厂可开机 SD 卡的第一分区是标准 FAT 类型；框架默认标成 0xEA（XBOOTLDR），改成 0x0C 求稳，
