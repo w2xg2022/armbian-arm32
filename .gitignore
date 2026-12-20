@@ -38,3 +38,8 @@ Dockerfile
 
 # Runtime symlink created by extensions/seeed-rk.sh (points into cache/sources)
 extensions/seeed_armbian_extension
+
+# Markdown docs are not tracked in this fork
+*.md
+# Keep the repository front page tracked; all other *.md stay ignored
+!/README.md

@@ -1,157 +1,95 @@
-<h2 align="center">
-  <a href=#><img src="https://raw.githubusercontent.com/armbian/.github/master/profile/logosmall.png" alt="Armbian logo"></a>
-  <br><br>
-</h2>
+# w2xg2022 / armbian-arm32
 
-# Armbian Linux Build Framework
+🔧 个人云编译仓库 ｜ 姊妹仓：[Armbian arm64（本账号）](https://github.com/w2xg2022/armbian)
 
-## Purpose of This Repository
+本仓库 fork 自 [armbian/build](https://github.com/armbian/build)，专门为 **32 位 ARM（armhf）** 电视盒子 / 开发板适配并云编译 Armbian 固件。
 
-The **Armbian Linux build framework** builds customizable OS images based on **Debian** or **Ubuntu** for **single-board computers (SBCs)** and other embedded devices. It assembles the kernel, bootloader, firmware, device trees and root filesystem into a reproducible image, with per-board and per-family configuration.
+板级配置、内核补丁、设备树与自家 workflow 均保留在本 fork；适配成果不向上游 `armbian/build` 提 Pull Request。研发适配统一在 `dev` 分支进行，编出固件在板上验证稳定后，再同步回 `main`（`main` 可被他人 Fork）。
 
-> **Looking for prebuilt images?** Use [Armbian Imager](https://github.com/armbian/imager/releases) — the easiest way to download and flash Armbian to an SD card or USB drive. Available for Linux, macOS and Windows.
+- 📦 固件下载：[Releases](https://github.com/w2xg2022/armbian-arm32/releases)（各机型对应的 Release 见下表「固件」列）
+- 🐧 内核：上游 mainline（无独立内核 fork），按板卡走 `current` 冻结版本
+- 🗄️ 64 位设备：见姊妹仓 [w2xg2022/armbian](https://github.com/w2xg2022/armbian)
 
-## Quick Start
+## 已适配型号
+
+<table>
+<thead>
+<tr>
+<th nowrap>品牌</th><th nowrap>型号</th><th nowrap>芯片</th><th nowrap>容量</th><th nowrap>机型代号</th><th nowrap>固件</th><th>备注</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td nowrap>Digital Reflection</td><td nowrap>DR-RK3288</td><td nowrap>RK3288（4×Cortex-A17）</td><td nowrap>2GB</td><td nowrap><code>rk3288-digital-reflection</code></td><td nowrap><a href="https://github.com/w2xg2022/armbian-arm32/releases/latest">Releases</a><br>（trixie）</td><td nowrap>`current` 冻结版；早期适配，板上状态需自行验证</td>
+</tr>
+<tr>
+<td nowrap>M950</td><td nowrap>S805-M950 HDMI 游戏棒</td><td nowrap>S805 / meson8b（4×Cortex-A5）</td><td nowrap>1GB</td><td nowrap><code>s805-m950</code></td><td nowrap><a href="https://github.com/w2xg2022/armbian-arm32/releases/latest">Releases</a><br>（trixie）</td><td nowrap>`current` 6.12.28 冻结；initramfs 交棒修法已固化进 BSP；meson8b HDMI 在主线内核未支援，无显示输出，网络 / SSH 待板上验证</td>
+</tr>
+</tbody>
+</table>
+
+注：本仓库只服务 32 位（armhf）设备。64 位（arm64）芯片请走姊妹仓 [w2xg2022/armbian](https://github.com/w2xg2022/armbian)。
+
+## 如何获取固件
+
+### 方法一：直接下载（普通用户推荐）
+
+到 Releases（见上表「固件」列）下载文件名含对应机型代号（见上表「机型代号」列）的 `.img.gz`，再按烧录方式选择：
+
+- 烧录到 U 盘 / TF 卡：直接用 [Rufus](https://rufus.ie/) 选择 `.img.gz` 写入，**不需要解压**。
+- 烧录到 eMMC：需要**先解压**得到 `.img`，再用对应刷机工具写入。
+
+### 方法二：云编译（GitHub Actions）
+
+> ⚠️ 此方式面向维护者 / 想自行编译的人。GitHub 不允许在他人仓库触发 Actions，所以你需要先把本仓库 Fork 到自己的账号，在你自己的 Fork 里运行（只想要现成固件，请用方法一）。
+
+本仓有三支独立 workflow，均在本 fork 框架树内编译（上游 `action.yml` 会去拉 `armbian/build`，用不到本仓库的板卡与补丁）：
+
+| Workflow | 指令 | 产物 |
+| --- | --- | --- |
+| `build-kernel.yml`（Build Kernel armhf） | `compile.sh kernel` | 内核 deb（`linux-image` / `linux-dtb` / `linux-headers`） |
+| `build-userspace.yml`（Build Userspace armhf rootfs） | `compile.sh rootfs` | 用户空间 rootfs 缓存 `cache/rootfs/*.tar.zst` |
+| `build-firmware.yml`（Build Firmware armhf image） | `compile.sh build` | 完整镜像 `output/images/*.img.gz`＋sha，成功后自动发布正式 Release |
+
+在自己 Fork 的 Actions 页面手动触发，或用 `gh` 命令行（把 `<你的账号>` 换成你的 GitHub 账号）打包完整固件：
 
 ```bash
-git clone https://github.com/armbian/build
-cd build
-./compile.sh
+gh workflow run build-firmware.yml --repo <你的账号>/armbian-arm32 \
+  -f board=s805-m950 -f branch=current -f release=trixie \
+  -f ui=minimal -f compress=gz -f ref=dev
 ```
 
-<a href="#armbian-linux-build-framework"><img src=".github/README.gif" alt="Build demonstration" width="100%"></a>
+- `board` 选机型代号（见上表「机型代号」列）；`branch` 是内核分支（`current` / `edge`）；`release` 选用户空间（`trixie` / `bookworm` / `noble`）；`ui` 选 `minimal`（精简）或 `server`（完整命令行）；`compress` 选 `gz` / `xz` / `zst`。
+- `ref` 是拉取的仓库分支：研发适配在 `dev` 进行，验证稳定后才同步回 `main`。
+- kernel / userspace 产物放 Actions artifact（保留 14 天）；firmware 除 artifact 外，按 `Armbian32_<release>_armhf_<ui>_<YYYY.MM>` tag 发布到正式 Release，同 tag 重编覆盖资产。
+- 新增板卡时，把板卡 ID 同步加进三支 workflow 的 `board` 下拉选项。
 
-The entrypoint `compile.sh` sources `lib/single.sh` and dispatches into the framework in `lib/`. Build-time options can be passed on the command line, for example:
+### 方法三：git 到本地编译（在 Ubuntu 22.04 / 24.04，x86 或 arm64）
 
 ```bash
-./compile.sh BOARD=orangepi5 BRANCH=current RELEASE=trixie BUILD_MINIMAL=yes KERNEL_CONFIGURE=no
+git clone https://github.com/w2xg2022/armbian-arm32.git
+cd armbian-arm32
+
+# 安装编译依赖
+sudo env ALLOW_ROOT=yes ./compile.sh requirements
+
+# 打包固件，<机型代号> 见上表
+sudo ./compile.sh build \
+  BOARD=<机型代号> BRANCH=current RELEASE=trixie \
+  BUILD_MINIMAL=yes BUILD_DESKTOP=no KERNEL_CONFIGURE=no KERNEL_BTF=no \
+  NETWORKING_STACK=network-manager PREFER_DOCKER=no
 ```
 
-## Build Host Requirements
+本地编译的板级变量、瘦身清单、U-Boot / 设备树踩坑记录等维护细节留存在仓库外的交接文档；上游框架说明见 [armbian/build](https://github.com/armbian/build)。
 
-### Hardware
+## 如何适配一块新板子
 
-- **RAM:** ≥ 8 GB (less with `KERNEL_BTF=no`)
-- **Disk:** ~50 GB free space
-- **Architecture:** x86_64, aarch64 or riscv64
+1. 在 `config/boards/<机型代号>.tvb` 增加板级配置（板名、SoC 家族、dtb、内核分支等）；
+2. 在 `patch/kernel/archive/<家族>-<版本>/` 加入该板设备树 `.dts`（必要时加内核补丁）；需要单独引导配置时，在 `config/bootenv/<机型代号>.txt` 指定 dtb；
+3. 板级 BSP（初始化脚本、u-boot blob、initramfs 钩子等）放到 `packages/bsp/<机型代号>/`；
+4. 把机型代号加入三支 workflow 的 `board` 下拉；
+5. 适配在 `dev` 分支进行，编出固件在板上验证稳定后，再同步回 `main`。
 
-### Operating System
+---
 
-- **Native builds:** Armbian / Debian 13 (Trixie)
-- **Containerized:** any Docker-capable Linux
-- **Windows:** WSL2 with Armbian / Debian 13 (Trixie)
-
-### Software
-
-- Superuser privileges (`sudo` or root)
-- An up-to-date host (outdated Docker or other tooling can cause failures)
-
-## Repository Layout
-
-| Path | Contents |
-|:--|:--|
-| `compile.sh` | Build entrypoint; sources `lib/single.sh` and invokes the CLI |
-| `lib/` | Core build framework |
-| `config/` | Board, CLI and distribution configuration |
-| `config/boards/` | One file per board; the extension marks its support status (see below) |
-| `config/cli/` | CLI package selections per release |
-| `config/distributions/` | Debian/Ubuntu distribution status and base definitions |
-| `patch/` | Kernel, U-Boot and ATF patch sets organized by family/version |
-| `packages/` | In-tree package sources, blobs and BSP material |
-| `extensions/` | Optional build extensions enabled via `ENABLE_EXTENSIONS=` |
-| `tools/` | Developer helpers (`mk_format_patch`, `unifying_configs`) |
-| `action.yml` | GitHub composite action definition ("Rebuild Armbian") |
-
-### Board config extensions
-
-Files under `config/boards/` use an extension that signals support status:
-
-| Extension | Meaning |
-|:--|:--|
-| `.conf` | Standard board configuration |
-| `.csc` | Community maintained / unstable (no active Armbian maintainer) |
-| `.wip` | Work in progress |
-| `.eos` | End of life |
-| `.tvb` | TV box, community supported (no Armbian maintainer) |
-
-See [`config/boards/README.md`](config/boards/README.md) for the full list of per-board variables (e.g. `BOARD_NAME`, `BOARD_VENDOR`, `BOARDFAMILY`, `BOOTCONFIG`, `KERNEL_TARGET`, `SERIALCON`, `MODULES`, `DEFAULT_OVERLAYS`).
-
-## Built With
-
-- **Bash** — build framework in `lib/`, entrypoint `compile.sh`, board/family config files and most of `extensions/`
-- **Python** — developer and build helpers invoked by the framework (e.g. `mkbootarea.py` under `packages/blobs/`)
-- **Make / Kbuild** — kernel and U-Boot build systems invoked by the framework; overlay `Makefile`s under `patch/kernel/archive/*/overlay/`; in-tree C helpers such as `packages/bsp/boardcon-em3588/rtk_hciattach/`
-- **Device Tree Source** (`.dts` / `.dtsi` / `.dtso`) — board and overlay sources carried under `patch/`
-- **GitHub Actions** (YAML) — repository automation under `.github/workflows/`
-- **Patch series** — thousands of `*.patch` files under `patch/` applied to kernel, U-Boot and ATF trees
-
-## Continuous Integration
-
-Repository automation (board/maintainer data sync, labeling, security scanning, artifact builds, mirroring, etc.) lives in `.github/workflows/`. For a live overview of workflow runs and status, see:
-
-👉 **[CI overview for `armbian/build`](https://actions.armbian.com/?repo=build)**
-
-Self-hosted runner setup notes live in [`.github/workflows/README.md`](.github/workflows/README.md).
-
-## Using the GitHub Action
-
-This repository publishes a composite action (`action.yml`, "Rebuild Armbian") that can be consumed from other workflows to build an image or a kernel.
-
-| Input | Required | Default |
-|:--|:--|:--|
-| `armbian_token` | yes | — |
-| `armbian_target` | no | `kernel` |
-| `armbian_board` | no | `uefi-x86` |
-| `armbian_branch` | no | `main` |
-| `armbian_kernel_branch` | no | `current` |
-| `armbian_release` | no | `noble` |
-| `armbian_ui` | no | `minimal` |
-| `armbian_compress` | no | `sha,img,xz` |
-| `armbian_extensions` | no | *(empty)* |
-| `armbian_artifacts` | no | `build/output/images/` |
-
-See `action.yml` for the full input list (versioning, signing, publishing and release-metadata options).
-
-## Contributing
-
-Contributions are welcome. See [`CONTRIBUTING.md`](CONTRIBUTING.md) for how to report issues, how to prepare patches (including the `./compile.sh CREATE_PATCHES="yes"` flow) and the PR / labeling conventions. The `.github/labels.yml` file is the source of truth for labels.
-
-## Resources
-
-- **[Documentation](https://docs.armbian.com/Developer-Guide_Overview/)** — building, configuring and customizing
-- **[Website](https://www.armbian.com)** — news, features and supported boards
-- **[Blog](https://blog.armbian.com)** — development updates and technical articles
-- **[Forums](https://forum.armbian.com)** — community support and discussion
-
-## Support
-
-### Community Forums
-
-👉 [forum.armbian.com](https://forum.armbian.com)
-
-### Real-time chat
-
-👉 [Community chat (IRC / Discord)](https://docs.armbian.com/Community_IRC/)
-
-### Paid consultation
-
-For commercial projects, guaranteed response times, or advanced needs, paid support is available from Armbian maintainers.
-👉 [Contact us](https://www.armbian.com/contact)
-
-## Contributors
-
-Thank you to everyone who has contributed to Armbian.
-
-<a href="https://github.com/armbian/build/graphs/contributors">
-  <img alt="Contributors" src="https://contrib.rocks/image?repo=armbian/build" />
-</a>
-
-See also [`CREDITS.md`](CREDITS.md).
-
-## Armbian Partners
-
-Our [partnership program](https://forum.armbian.com/subscriptions) supports Armbian's development and community. Learn more about [our Partners](https://armbian.com/partners).
-
-## License
-
-Released under the **GNU General Public License v2.0**. See [`LICENSE`](LICENSE) for the full text.
+本仓库基于 [armbian/build](https://github.com/armbian/build)（GPL-2.0），感谢 Armbian 上游及 unifreq 等贡献者。
