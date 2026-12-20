@@ -1,0 +1,19 @@
+#!/bin/sh
+# Board initramfs init-bottom hook (replaces the stock udev script).
+# The stock `mount -o move /dev` returns EINVAL on this klibc build; bind /dev
+# into the rootfs instead, falling back to move. Do not nuke/rm /dev: the PID1
+# handoff needs the devtmpfs node set. Verified on-board (test18 / test25).
+PREREQS=""
+prereqs() { echo "$PREREQS"; }
+case "$1" in
+	prereqs)
+		prereqs
+		exit 0
+		;;
+esac
+
+udevadm control --exit || true
+udevadm settle --timeout=60 || true
+
+mount -n -o bind /dev "${rootmnt:?}/dev" || mount -n -o move /dev "${rootmnt}/dev"
+exit 0
