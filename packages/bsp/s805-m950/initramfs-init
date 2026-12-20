@@ -1,7 +1,10 @@
 #!/bin/sh
 
-# Default PATH differs between shells, and is not automatically exported
-# by klibc dash.  Make it consistent.
+# 本文件是 initramfs-tools 的 /init 模板板级覆本（由 initramfs-init-hook 拷进 initrd）。
+# 与上游差异只有文件末尾的板级段：bind 挂载 + 直接 exec chroot systemd 繁道（test25 实板验证）。
+# 正文注释按仓库规范用简体中文。
+
+# 不同 shell 的默认 PATH 不一致，klibc dash 也不会自动 export，这里统一。
 export PATH=/sbin:/usr/sbin:/bin:/usr/bin
 
 [ -d /dev ] || mkdir -m 0755 /dev
@@ -31,11 +34,10 @@ if [ "$quiet" != "y" ]; then
 fi
 export quiet
 
-# Note that this only becomes /dev on the real filesystem if udev's scripts
-# are used; which they will be, but it's worth pointing out
+# 只有 udev 的脚本会把这块 devtmpfs 变成真正的 /dev；这里先挂上。
 mount -t devtmpfs -o nosuid,mode=0755 udev /dev
 
-# Prepare the /dev directory
+# 准备 /dev 目录
 [ ! -h /dev/fd ] && ln -s /proc/self/fd /dev/fd
 [ ! -h /dev/stdin ] && ln -s /proc/self/fd/0 /dev/stdin
 [ ! -h /dev/stdout ] && ln -s /proc/self/fd/1 /dev/stdout
@@ -44,14 +46,14 @@ mount -t devtmpfs -o nosuid,mode=0755 udev /dev
 mkdir /dev/pts
 mount -t devpts -o noexec,nosuid,gid=5,mode=0600 devpts /dev/pts || true
 
-# Export the dpkg architecture
+# 导出 dpkg 架构
 export DPKG_ARCH=
 . /conf/arch.conf
 
-# Set modprobe env
+# 设置 modprobe 环境
 export MODPROBE_OPTIONS="-qb"
 
-# Export relevant variables
+# 导出相关变量
 export ROOT=
 export ROOTDELAY=
 export ROOTFLAGS=
@@ -77,14 +79,14 @@ export forcefsck=n
 export fsckfix=
 
 
-# Bring in the main config
+# 载入主配置
 . /conf/initramfs.conf
 for conf in conf/conf.d/*; do
 	[ -f "${conf}" ] && . "${conf}"
 done
 . /scripts/functions
 
-# Parse command line options
+# 解析命令列参数
 # shellcheck disable=SC2013
 for x in $(cat /proc/cmdline); do
 	case $x in
@@ -101,9 +103,7 @@ for x in $(cat /proc/cmdline); do
 		ROOTFLAGS="-o ${x#rootflags=}"
 		;;
 	rootfstype=*)
-		# Linux interprets 'rootfstype=*tmpfs*' to control the
-		# initramfs filesystem; we should remove 'tmpfs' from
-		# the list
+		# 内核用 rootfstype=*tmpfs* 控制 initramfs 本身，这里把 tmpfs 剔掉
 		ROOTFSTYPE="$(list_filter_out "${x#rootfstype=}" tmpfs)"
 		;;
 	rootdelay=*)
@@ -197,7 +197,7 @@ for x in $(cat /proc/cmdline); do
 	esac
 done
 
-# Default to BOOT=local if no boot script defined.
+# 没有启动脚本时默认走 local
 if [ -z "${BOOT}" ]; then
 	BOOT=local
 fi
@@ -218,7 +218,7 @@ fi
 
 maybe_break top
 
-# Don't do log messages here to avoid confusing graphical boots
+# 这里不打日志，避免图形开机画面被弄乱
 run_scripts /scripts/init-top
 
 maybe_break modules
@@ -228,7 +228,7 @@ load_modules
 [ "$quiet" != "y" ] && log_end_msg
 
 starttime="$(_uptime)"
-starttime=$((starttime + 1)) # round up
+starttime=$((starttime + 1)) # 向上取整
 export starttime
 
 if [ "$ROOTDELAY" ]; then
@@ -242,8 +242,7 @@ run_scripts /scripts/init-premount
 
 maybe_break mount
 log_begin_msg "Mounting root file system"
-# Always load local and nfs (since these might be needed for /etc or
-# /usr, irrespective of the boot script used to mount the rootfs).
+# 不管用哪种启动脚本，local 和 nfs 都要先读进来（可能用来挂 /etc 或 /usr）
 . /scripts/local
 . /scripts/nfs
 . "/scripts/${BOOT}"
@@ -260,51 +259,48 @@ if read_fstab_entry /usr; then
 	log_end_msg
 fi
 
-# Mount cleanup
+# 挂载收尾
 mount_bottom
 nfs_bottom
 local_bottom
 
 case "$IP" in
-""|none|off) ;; # Do nothing
+""|none|off) ;; # 什么都不做
 *)
 	configure_networking
 esac
 
 maybe_break bottom
 [ "$quiet" != "y" ] && log_begin_msg "Running /scripts/init-bottom"
-# We expect udev's init-bottom script to move /dev to ${rootmnt}/dev
+# 期望 udev 的 init-bottom 脚本把 /dev 搬进 ${rootmnt}/dev
 run_scripts /scripts/init-bottom
 [ "$quiet" != "y" ] && log_end_msg
 
-# Move /run to the root
-mount -n -o move /run ${rootmnt}/run
+# 把 /run 搬到根分区
+mount -n -o move /run ${rootmnt}/run || true
+
+# 板级：厂商 u-boot 可能给 console=none（没有登记任何控制台），此时 rootfs 里的
+# /dev/console 打不开，klibc run-init 预检会当成“找不到 init”而 panic。
+# 这里把 ${rootmnt}/dev/console 换成 tty1 的节点（4,1），与 test25 实板做法一致；
+# 旧节点改名保留，便于排查（klibc 没有 rm）。
+if [ -e "${rootmnt}/dev/console" ]; then
+	mv "${rootmnt}/dev/console" "${rootmnt}/dev/console.orig" 2>/dev/null || true
+fi
+mknod "${rootmnt}/dev/console" c 4 1 2>/dev/null || true
 
 validate_init() {
 	run-init -n "${rootmnt}" "${1}"
 }
 
-# Check init is really there
+# 板级：交棒已经不走 run-init（改成下面的 exec chroot systemd），预检只留作记录，
+# 失败也不再 panic——无画面的板子上静默死在 initramfs 里根本查不到。
 if ! validate_init "$init"; then
-	echo "Target filesystem doesn't have requested ${init}."
-	init=
-	for inittest in /sbin/init /etc/init /bin/init /bin/sh; do
-		if validate_init "${inittest}"; then
-			init="$inittest"
-			break
-		fi
-	done
-fi
-
-# No init on rootmount
-if ! validate_init "${init}" ; then
-	panic "No init found. Try passing init= bootarg."
+	echo "run-init dry-run failed for ${init}, continuing anyway."
 fi
 
 maybe_break init
 
-# don't leak too much of env - some init(8) don't clear it
-# (keep init, rootmnt, drop_caps)
+# 不要泄漏太多环境变量给 init(8)（保留 init、rootmnt、drop_caps）
 unset debug
 unset MODPROBE_OPTIONS
 unset DPKG_ARCH
@@ -331,17 +327,16 @@ unset forcefsck
 unset fsckfix
 unset starttime
 
-# Move virtual filesystems over to the real filesystem.
-# klibc `mount -o move` returns EINVAL on this initramfs-tools build; bind
-# first, fall back to move. Verified on-board (test25 PID1 handoff).
+# 把虚拟文件系统交给真正的根分区。
+# klibc 的 mount -o move 在这套 initramfs-tools 上回 EINVAL，所以先 bind、失败再 move
+#（test18 / test25 实板验证）。
 mount -n -o bind /sys ${rootmnt}/sys || mount -n -o move /sys ${rootmnt}/sys
 mount -n -o bind /proc ${rootmnt}/proc || mount -n -o move /proc ${rootmnt}/proc
 mount -n -o bind /dev ${rootmnt}/dev || mount -n -o move /dev ${rootmnt}/dev
 
-# Bypass the stock klibc run-init: it cannot reopen the console / chroot into
-# the rootfs on this board (verified across test16~24). Instead chroot into
-# the rootfs and exec systemd as PID1. `exec` replaces this dash shell, so
-# chroot -> execvp(systemd) stays one process and systemd inherits PID1.
+# 板级：绕开 stock 的 klibc run-init（它在这块板上重开 console、chroot 都走不过，
+# 见 test16~24）。改成 chroot 进根分区后直接把 systemd 拉成 PID1：
+# dash 的 exec 不做 fork，chroot 内部再 execvp(systemd)，全程同一个进程，PID 仍是 1。
 set --
 INIT_BIN=/usr/lib/systemd/systemd
 [ -e "${rootmnt}${INIT_BIN}" ] || INIT_BIN=/lib/systemd/systemd
