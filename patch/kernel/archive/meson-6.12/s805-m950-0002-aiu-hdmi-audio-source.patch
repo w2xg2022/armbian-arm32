@@ -18,7 +18,7 @@
  #define AIU_958_CHSTAT_R0		0x0c0
  #define AIU_958_CHSTAT_R1		0x0c4
 --- a/sound/soc/meson/aiu-encoder-i2s.c	2026-12-21 12:49:33.199840736 +0800
-+++ b/sound/soc/meson/aiu-encoder-i2s.c	2026-12-21 12:50:21.584698940 +0800
++++ b/sound/soc/meson/aiu-encoder-i2s.c	2026-12-21 13:30:21.420433535 +0800
 @@ -5,6 +5,8 @@
  
  #include <linux/bitfield.h>
@@ -60,7 +60,7 @@
 +	snd_soc_component_write(component, AIU_HDMI_CLK_DATA_CTRL,
 +				AIU_HDMI_CLK_DATA_CTRL_CLK_SEL_AIU_AOCLK);
 +	for (i = 0; i < 200; i++) {
-+		snd_soc_component_read(component, AIU_HDMI_CLK_DATA_CTRL, &val);
++		val = snd_soc_component_read(component, AIU_HDMI_CLK_DATA_CTRL);
 +		if (((val >> 8) & AIU_HDMI_CLK_DATA_CTRL_CLK_STAT_MASK) ==
 +		    AIU_HDMI_CLK_DATA_CTRL_CLK_STAT_READY)
 +			break;
@@ -76,7 +76,7 @@
 +				AIU_HDMI_CLK_DATA_CTRL_CLK_SEL_AIU_AOCLK |
 +				(AIU_HDMI_CLK_DATA_CTRL_DATA_SEL_AIU_I2S << 4));
 +	for (i = 0; i < 200; i++) {
-+		snd_soc_component_read(component, AIU_HDMI_CLK_DATA_CTRL, &val);
++		val = snd_soc_component_read(component, AIU_HDMI_CLK_DATA_CTRL);
 +		if (((val >> 12) & AIU_HDMI_CLK_DATA_CTRL_DATA_STAT_MASK) ==
 +		    AIU_HDMI_CLK_DATA_CTRL_DATA_STAT_READY)
 +			break;
