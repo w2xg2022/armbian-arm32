@@ -279,6 +279,11 @@ run_scripts /scripts/init-bottom
 # 把 /run 搬到根分区
 mount -n -o move /run ${rootmnt}/run || true
 
+# 板级：原厂 cmdline 没有 rw，根分区是按只读挂进来的。systemd 首次启动要写
+# /etc/machine-id，只读根会让 systemd-machine-id-commit.service 直接失败，
+# 开机第一屏就多一条红字（重启之后又自己消失）。交棒前把根分区改成可写即可。
+mount -n -o remount,rw "${rootmnt}" || true
+
 # 板级：厂商 u-boot 可能给 console=none（没有登记任何控制台），此时 rootfs 里的
 # /dev/console 打不开，klibc run-init 预检会当成“找不到 init”而 panic。
 # 这里把 ${rootmnt}/dev/console 换成 tty1 的节点（4,1），与 test25 实板做法一致；
