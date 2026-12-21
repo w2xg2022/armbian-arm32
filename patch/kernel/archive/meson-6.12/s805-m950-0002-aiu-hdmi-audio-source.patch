@@ -1,0 +1,108 @@
+--- a/sound/soc/meson/aiu.h	2026-12-21 12:49:32.540114990 +0800
++++ b/sound/soc/meson/aiu.h	2026-12-21 12:49:58.811291261 +0800
+@@ -74,6 +74,16 @@
+ #define AIU_CLK_CTRL_MORE		0x064
+ #define AIU_CODEC_DAC_LRCLK_CTRL	0x0a0
+ #define AIU_HDMI_CLK_DATA_CTRL		0x0a8
++
++/* AIU_HDMI_CLK_DATA_CTRL：HDMI 音频时钟/数据源选择与就绪状态 */
++#define AIU_HDMI_CLK_DATA_CTRL_CLK_SEL_MASK		0x3
++#define AIU_HDMI_CLK_DATA_CTRL_CLK_SEL_AIU_AOCLK	0x2
++#define AIU_HDMI_CLK_DATA_CTRL_CLK_STAT_MASK		0x3
++#define AIU_HDMI_CLK_DATA_CTRL_CLK_STAT_READY		0x2
++#define AIU_HDMI_CLK_DATA_CTRL_DATA_SEL_MASK		0x3
++#define AIU_HDMI_CLK_DATA_CTRL_DATA_SEL_AIU_I2S		0x2
++#define AIU_HDMI_CLK_DATA_CTRL_DATA_STAT_MASK		0x3
++#define AIU_HDMI_CLK_DATA_CTRL_DATA_STAT_READY		0x2
+ #define AIU_ACODEC_CTRL			0x0b0
+ #define AIU_958_CHSTAT_R0		0x0c0
+ #define AIU_958_CHSTAT_R1		0x0c4
+--- a/sound/soc/meson/aiu-encoder-i2s.c	2026-12-21 12:49:33.199840736 +0800
++++ b/sound/soc/meson/aiu-encoder-i2s.c	2026-12-21 12:50:21.584698940 +0800
+@@ -5,6 +5,8 @@
+ 
+ #include <linux/bitfield.h>
+ #include <linux/clk.h>
++#include <linux/delay.h>
++#include <linux/of.h>
+ #include <sound/pcm_params.h>
+ #include <sound/soc.h>
+ #include <sound/soc-dai.h>
+@@ -141,6 +143,64 @@
+ 	return 0;
+ }
+ 
++/*
++ * 把 AIU 的音频时钟与 I2S 数据源接到 HDMI TX。
++ * 该寄存器要分两步写：先选时钟并等待时钟就绪，再选数据源并等待数据就绪；
++ * 顺序或时序不对时 HDMI 收不到音频，表现为画面正常但完全没有声音。
++ * AIU 掉电后这个寄存器会归零，所以每次 hw_params 都要重新配置一遍。
++ */
++static bool aiu_encoder_i2s_has_hdmi_audio(struct snd_soc_component *component)
++{
++	struct device_node *np = component->dev->of_node;
++
++	return of_device_is_compatible(np, "amlogic,aiu-meson8") ||
++	       of_device_is_compatible(np, "amlogic,aiu-meson8b");
++}
++
++static int aiu_encoder_i2s_set_hdmi_source(struct snd_soc_component *component)
++{
++	unsigned int val;
++	int i, ret;
++
++	/* 先关掉 HDMI 的音频时钟与 I2S 数据输入 */
++	ret = snd_soc_component_write(component, AIU_HDMI_CLK_DATA_CTRL, 0);
++	if (ret)
++		return ret;
++
++	/* 选择 AIU aoclk 作为 HDMI 音频时钟，等待时钟就绪 */
++	snd_soc_component_write(component, AIU_HDMI_CLK_DATA_CTRL,
++				AIU_HDMI_CLK_DATA_CTRL_CLK_SEL_AIU_AOCLK);
++	for (i = 0; i < 200; i++) {
++		snd_soc_component_read(component, AIU_HDMI_CLK_DATA_CTRL, &val);
++		if (((val >> 8) & AIU_HDMI_CLK_DATA_CTRL_CLK_STAT_MASK) ==
++		    AIU_HDMI_CLK_DATA_CTRL_CLK_STAT_READY)
++			break;
++		usleep_range(100, 200);
++	}
++	if (i == 200) {
++		dev_err(component->dev, "HDMI 音频时钟未就绪\n");
++		return -ETIMEDOUT;
++	}
++
++	/* 再把 AIU 的 I2S 数据接到 HDMI，等待数据就绪 */
++	snd_soc_component_write(component, AIU_HDMI_CLK_DATA_CTRL,
++				AIU_HDMI_CLK_DATA_CTRL_CLK_SEL_AIU_AOCLK |
++				(AIU_HDMI_CLK_DATA_CTRL_DATA_SEL_AIU_I2S << 4));
++	for (i = 0; i < 200; i++) {
++		snd_soc_component_read(component, AIU_HDMI_CLK_DATA_CTRL, &val);
++		if (((val >> 12) & AIU_HDMI_CLK_DATA_CTRL_DATA_STAT_MASK) ==
++		    AIU_HDMI_CLK_DATA_CTRL_DATA_STAT_READY)
++			break;
++		usleep_range(100, 200);
++	}
++	if (i == 200) {
++		dev_err(component->dev, "HDMI 音频数据未就绪\n");
++		return -ETIMEDOUT;
++	}
++
++	return 0;
++}
++
+ static int aiu_encoder_i2s_set_clocks(struct snd_soc_component *component,
+ 				      struct snd_pcm_hw_params *params)
+ {
+@@ -181,7 +241,11 @@
+ 				      AIU_CLK_CTRL_MORE_HDMI_AMCLK,
+ 				      AIU_CLK_CTRL_MORE_HDMI_AMCLK);
+ 
+-	return 0;
++	/* meson8/8b 还要把 AIU 的时钟与数据源接到 HDMI TX */
++	if (!aiu_encoder_i2s_has_hdmi_audio(component))
++		return 0;
++
++	return aiu_encoder_i2s_set_hdmi_source(component);
+ }
+ 
+ static int aiu_encoder_i2s_hw_params(struct snd_pcm_substream *substream,
