@@ -142,7 +142,7 @@ EOF
 
 	# 脏页上限：16MB 开始后台写回、32MB 阻塞写回，配低速 SD 卡。
 	install -d "$destination/etc/sysctl.d"
-	cat > "$destination/etc/sysctl.d/99-s805-sd-write.conf" <<'EOF'
+	cat > "$destination/etc/sysctl.d/99-zzz-s805-sd-write.conf" <<'EOF'
 vm.dirty_bytes=33554432
 vm.dirty_background_bytes=16777216
 EOF
