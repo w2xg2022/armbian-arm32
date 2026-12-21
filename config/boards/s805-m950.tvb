@@ -104,3 +104,46 @@ function post_calculate_image_version__s805_m950_name() {
 	[[ $BUILD_MINIMAL == yes ]] && variant="minimal"
 	calculated_image_version="Armbian32_${rev}_${BOARD_VENDOR}_${BOARD}_${RELEASE}_${kv}_${variant}_${date_seg}"
 }
+
+# SD 卡上跑 apt/dpkg 这类大量小文件写的负载时，S805 有两个坑会让 mmc 请求超时吐 EIO，
+# 甚至被 8 秒 watchdog 重启：
+#   1) cpufreq-dt 的 ondemand 每次调频都走 clk_propagate_rate_change 递归遍历整棵 meson8b
+#      时钟树，实测单次 CPU 卡死 2 秒以上（rcu_sched self-detected stall），期间 mmc 请求超时。
+#      锁 performance 后同一负载快约三倍、stall 归零（实板验证）。
+#   2) 1GB 内存上 zram swap 在 dpkg 解包时抖动，压缩/解压把四核 A5 吃满。关掉 swap，
+#      保留 ramlog 与 /tmp 的 zram 设备。
+# 另外收紧脏页上限，避免 commit 周期一次性吐几百 MB 给低速 SD 卡。
+function post_family_tweaks_bsp__s805_m950_performance() {
+	display_alert "$BOARD" "Locking cpufreq to performance, disabling zram swap" "info"
+
+	# governor 兜底：内核 DEFAULT_GOV 已是 performance，这里再写一遍，防止 tuning
+	# 或后续用户态服务把它切回 ondemand。
+	cat > "$destination/etc/systemd/system/s805-cpufreq-performance.service" <<'EOF'
+[Unit]
+Description=Lock cpufreq governor to performance (S805 clock tree stalls under ondemand)
+After=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'for c in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$c"; done'
+
+[Install]
+WantedBy=multi-user.target
+EOF
+	install -d "$destination/etc/systemd/system/multi-user.target.wants"
+	ln -sf ../s805-cpufreq-performance.service "$destination/etc/systemd/system/multi-user.target.wants/s805-cpufreq-performance.service"
+
+	# 只关 swap：ENABLED 留着，ramlog（zram1）和 /tmp（zram2）照常工作。
+	cat > "$destination/etc/default/armbian-zram-config" <<'EOF'
+ENABLED=true
+SWAP=false
+EOF
+
+	# 脏页上限：16MB 开始后台写回、32MB 阻塞写回，配低速 SD 卡。
+	install -d "$destination/etc/sysctl.d"
+	cat > "$destination/etc/sysctl.d/99-s805-sd-write.conf" <<'EOF'
+vm.dirty_bytes=33554432
+vm.dirty_background_bytes=16777216
+EOF
+}
