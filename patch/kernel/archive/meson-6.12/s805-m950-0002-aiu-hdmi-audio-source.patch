@@ -18,7 +18,7 @@
  #define AIU_958_CHSTAT_R0		0x0c0
  #define AIU_958_CHSTAT_R1		0x0c4
 --- a/sound/soc/meson/aiu-encoder-i2s.c	2026-12-21 12:49:33.199840736 +0800
-+++ b/sound/soc/meson/aiu-encoder-i2s.c	2026-12-21 13:30:21.420433535 +0800
++++ b/sound/soc/meson/aiu-encoder-i2s.c	2026-12-21 14:50:53.182669007 +0800
 @@ -5,6 +5,8 @@
  
  #include <linux/bitfield.h>
@@ -28,7 +28,7 @@
  #include <sound/pcm_params.h>
  #include <sound/soc.h>
  #include <sound/soc-dai.h>
-@@ -141,6 +143,64 @@
+@@ -141,6 +143,60 @@
  	return 0;
  }
  
@@ -66,10 +66,8 @@
 +			break;
 +		usleep_range(100, 200);
 +	}
-+	if (i == 200) {
-+		dev_err(component->dev, "HDMI 音频时钟未就绪\n");
-+		return -ETIMEDOUT;
-+	}
++	if (i == 200)
++		dev_warn(component->dev, "HDMI 音频时钟尚未就绪，先把数据源接上\n");
 +
 +	/* 再把 AIU 的 I2S 数据接到 HDMI，等待数据就绪 */
 +	snd_soc_component_write(component, AIU_HDMI_CLK_DATA_CTRL,
@@ -82,10 +80,8 @@
 +			break;
 +		usleep_range(100, 200);
 +	}
-+	if (i == 200) {
-+		dev_err(component->dev, "HDMI 音频数据未就绪\n");
-+		return -ETIMEDOUT;
-+	}
++	if (i == 200)
++		dev_warn(component->dev, "HDMI 音频数据尚未就绪，等数据流起来后自动生效\n");
 +
 +	return 0;
 +}
@@ -93,7 +89,7 @@
  static int aiu_encoder_i2s_set_clocks(struct snd_soc_component *component,
  				      struct snd_pcm_hw_params *params)
  {
-@@ -181,7 +241,11 @@
+@@ -181,7 +237,11 @@
  				      AIU_CLK_CTRL_MORE_HDMI_AMCLK,
  				      AIU_CLK_CTRL_MORE_HDMI_AMCLK);
  
