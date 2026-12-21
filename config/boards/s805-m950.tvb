@@ -120,13 +120,13 @@ function post_family_tweaks_bsp__s805_m950_performance() {
 	# 或后续用户态服务把它切回 ondemand。
 	cat > "$destination/etc/systemd/system/s805-cpufreq-performance.service" <<'EOF'
 [Unit]
-Description=Lock cpufreq governor to performance (S805 clock tree stalls under ondemand)
+Description=Pin CPU at 1008 MHz with performance governor (1536 MHz browns out the 5V rail; ondemand stalls in the clock tree)
 After=multi-user.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'for c in /sys/devices/system/cpu/cpu*/cpufreq/scaling_governor; do echo performance > "$c"; done'
+ExecStart=/bin/sh -c 'for d in /sys/devices/system/cpu/cpu*/cpufreq; do echo 1008000 > "$d/scaling_max_freq"; echo 1008000 > "$d/scaling_min_freq"; echo performance > "$d/scaling_governor"; done'
 
 [Install]
 WantedBy=multi-user.target
