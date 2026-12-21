@@ -26,7 +26,7 @@ new file mode 100644
 index 0000000..68f0723
 --- /dev/null
 +++ b/arch/arm/boot/dts/amlogic/meson8b-s805-m950.dts
-@@ -0,0 +1,254 @@
+@@ -0,0 +1,258 @@
 +// SPDX-License-Identifier: GPL-2.0 OR MIT
 +/*
 + * Amlogic S805 HDMI game stick (M950 board, 1 GiB RAM).
@@ -239,6 +239,9 @@ index 0000000..68f0723
 +	pinctrl-0 = <&sd_b_pins>;
 +	pinctrl-names = "default";
 +
++	/* 这颗板子的 TF 卡槽只稳在默认速率：锁 25MHz，别让驱动去试 50MHz 高速模式 */
++	max-frequency = <25000000>;
++
 +	/* SD card */
 +	sd_card_slot: slot@1 {
 +		compatible = "mmc-slot";
@@ -246,6 +249,7 @@ index 0000000..68f0723
 +		status = "okay";
 +
 +		bus-width = <4>;
++		max-frequency = <25000000>;
 +		no-sdio;
 +		cap-mmc-highspeed;
 +		cap-sd-highspeed;
