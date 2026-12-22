@@ -5,7 +5,7 @@ Subject: ARM: dts: meson8b: add S805-M950 game stick board
 
 ---
  arch/arm/boot/dts/amlogic/Makefile            |   1 +
- .../boot/dts/amlogic/meson8b-s805-m950.dts    | 261 ++++++++++++++++++
+ .../boot/dts/amlogic/meson8b-s805-m950.dts    | 278 ++++++++++++++++++
  2 files changed, 262 insertions(+)
  create mode 100644 arch/arm/boot/dts/amlogic/meson8b-s805-m950.dts
 
@@ -26,7 +26,7 @@ new file mode 100644
 index 0000000..68f0723
 --- /dev/null
 +++ b/arch/arm/boot/dts/amlogic/meson8b-s805-m950.dts
-@@ -0,0 +1,258 @@
+@@ -0,0 +1,275 @@
 +// SPDX-License-Identifier: GPL-2.0 OR MIT
 +/*
 + * Amlogic S805 HDMI game stick (M950 board, 1 GiB RAM).
@@ -196,6 +196,23 @@ index 0000000..68f0723
 +
 +&cpu0 {
 +	cpu-supply = <&vcck>;
++};
++
++/*
++ * Vendor DVFS table (stock 3.10 / LibreELEC reference): 1008 MHz runs at
++ * 0.92 V and 1200 MHz at 0.97 V. The generic meson8b OPP table over-volts
++ * both steps to 1.14 V, the same as 1536 MHz, which draws roughly 50% more
++ * power at the same clock and resets this board under sustained CPU+GPU
++ * load. Override with the vendor values.
++ */
++&cpu_opp_table {
++	opp-1008000000 {
++		opp-microvolt = <920000>;
++	};
++
++	opp-1200000000 {
++		opp-microvolt = <970000>;
++	};
 +};
 +
 +&hdmi_tx {
