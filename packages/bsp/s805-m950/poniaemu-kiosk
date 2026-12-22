@@ -8,4 +8,7 @@ export QT_PLUGIN_PATH=/opt/poniaemu/qt64/plugins
 export QML_IMPORT_PATH=/opt/poniaemu/qt64/qml
 export QML2_IMPORT_PATH=/opt/poniaemu/qt64/qml
 export QT_QPA_PLATFORM=linuxfb
+# linuxfb 没有窗口管理器，窗口焦点状态不可靠；不设这个，SDL 会把无焦点时的手柄事件
+# 当后台事件丢掉，表现就是"驱动在、按键没反应"。
+export SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS=1
 exec /usr/local/bin/poniaemu --disable-menu-appclose "$@"

@@ -263,3 +263,15 @@ function pre_umount_final_image__s805_m950_poniaemu() {
     fi
     display_alert "$BOARD" "PoniaEmu staged: $(du -sh "${MOUNT}/opt/poniaemu" | cut -f1) runtime + $(du -sh "${MOUNT}/usr/local/bin/poniaemu" | cut -f1) binary" "info"
 }
+
+# 手柄：xpad 与 joydev 平时靠 udev 按 USB id 自动 modprobe（实板 045e:028e Xbox360 有线已验证
+# /dev/input/event1+js0、按键事件正常）。再显式列进 modules-load.d，免得 minimal 镜像在
+# udev 规则未命中或冷启动时序异常时"插了没反应"。
+function post_family_tweaks_bsp__s805_m950_input_modules() {
+    install -d "$destination/etc/modules-load.d"
+    cat > "$destination/etc/modules-load.d/s805-m950-input.conf" <<'EOF'
+# S805 游戏棒：手柄驱动开机即载，不依赖热插拔时序
+xpad
+joydev
+EOF
+}
