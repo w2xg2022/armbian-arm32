@@ -44,6 +44,15 @@ function post_family_tweaks_bsp__s805_m950_mask_machine_id_commit() {
 	ln -sf /dev/null "$destination/etc/systemd/system/systemd-machine-id-commit.service"
 }
 
+# Debian 13 的 wireless-regdb 只装 regulatory.db-debian / -upstream 两份，
+# 内核只认 /lib/firmware/regulatory.db，不建链接就永远 "Direct firmware load
+# for regulatory.db failed"。WiFi 虽已禁用，但 cfg80211 仍在，这条噪声照刷。
+function post_family_tweaks_bsp__s805_m950_regdb() {
+	display_alert "$BOARD" "Linking regulatory.db (Debian ships -debian/-upstream)" "info"
+	ln -sf regulatory.db-debian "$destination/usr/lib/firmware/regulatory.db"
+	ln -sf regulatory.db.p7s-debian "$destination/usr/lib/firmware/regulatory.db.p7s"
+}
+
 function post_family_tweaks_bsp__s805_m950_mask_console_setup() {
 	display_alert "$BOARD" "Masking console-setup.service (trimmed image has no XKB data)" "info"
 	install -d "$destination/etc/systemd/system"

@@ -1,0 +1,32 @@
+--- a/arch/arm/boot/dts/amlogic/meson8b-s805-m950.dts	2026-12-22 17:19:55.654592512 +0800
++++ b/arch/arm/boot/dts/amlogic/meson8b-s805-m950.dts	2026-12-22 17:20:19.099824221 +0800
+@@ -304,8 +304,29 @@
+ &usb1 {
+ 	status = "okay";
+ 	dr_mode = "host";
++
++	/* USB-A 口 5V 由 GPIOAO_5 控制；补 supply 让 dwc2 不再落到 dummy regulator */
++	vusb_d-supply = <&usb_vbus>;
++	vusb_a-supply = <&usb_vbus>;
+ };
+ 
+ &usb1_phy {
+ 	status = "okay";
+ };
++
++/*
++ * AO ARC 协处理器：出厂固件没有 zephyr.elf，probe 必然 request_firmware 失败。
++ * 上游 meson.dtsi 默认就是 disabled，这里显式关掉以消掉三条 dmesg 噪声。
++ */
++&ao_arc_rproc {
++	status = "disabled";
++};
++
++/*
++ * 上游 meson.dtsi 的 iio-hwmon 硬编码 io-channels = <&saradc 8>，而 meson8b
++ * 的 SAR ADC 没有 channel 8，probe 永远 deferred。温度走 thermal + nvmem
++ * calib，不依赖 iio-hwmon，直接删掉。
++ */
++/ {
++	/delete-node/ iio-hwmon;
++};
