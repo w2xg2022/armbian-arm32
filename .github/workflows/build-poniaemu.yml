@@ -1,0 +1,105 @@
+# 构建预装 PoniaEmu 的 armhf 固件（自带 Qt 6.4.2 运行时 + 开机直进前端）。
+# 与 build-firmware.yml 分开：产物进独立 Release，文件名带 poniaemu 段。
+name: "Build Firmware (PoniaEmu variant)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Repository ref to check out"
+        required: true
+        default: "dev"
+        type: string
+      compress:
+        description: "Image compression format"
+        required: true
+        default: "gz"
+        type: choice
+        options:
+          - gz
+          - xz
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 300
+    steps:
+      - name: Free up runner disk space
+        uses: descriptinc/free-disk-space@1b4b157593c6801212a2ed488c205e0a810b4592 # main
+        with:
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: true
+
+      - name: Checkout this repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          fetch-depth: 1
+
+      - name: Install build dependencies
+        run: |
+          sudo ./compile.sh requirements
+          sudo chown -R "$USER:$USER" .
+
+      - name: Compile PoniaEmu firmware
+        env:
+          IN_COMPRESS: ${{ inputs.compress }}
+        run: |
+          set -euo pipefail
+          ./compile.sh build \
+            BOARD=s805-m950 BRANCH=current RELEASE=trixie \
+            BUILD_MINIMAL=yes BUILD_DESKTOP=no \
+            KERNEL_CONFIGURE=no KERNEL_BTF=no \
+            COMPRESS_OUTPUTIMAGE="sha,img,${IN_COMPRESS}" \
+            PREFER_DOCKER=no SHARE_LOG=no EXPERT=yes \
+            PONIAEMU=yes
+
+      - name: Collect firmware image
+        id: collect
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          find output/images -maxdepth 1 -type f \( -name '*.img.gz' -o -name '*.img.xz' -o -name '*.sha' -o -name '*.txt' \) -exec cp -v {} dist/ \;
+          ls -la dist
+          [[ -n "$(ls -A dist)" ]] || { echo "::error::No firmware image found"; exit 1; }
+          ls dist/Armbian32_*poniaemu* >/dev/null || { echo "::error::image name lost the poniaemu segment"; exit 1; }
+          echo "name=s805-m950-poniaemu-$(date -u +%Y%m%d)-${GITHUB_RUN_NUMBER}" >> "$GITHUB_OUTPUT"
+
+      - name: Upload Actions artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.collect.outputs.name }}
+          path: dist/
+          compression-level: 0
+          retention-days: 14
+
+      - name: Publish to GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="Armbian32_trixie_armhf_poniaemu_$(date -u +%Y.%m)"
+          NOTES=$(printf '### Armbian32 armhf + PoniaEmu\n- Architecture: armhf (arm32)\n- Default user: `root` / password: `1234`\n- PoniaEmu preinstalled, uses the bundled Qt 6.4.2 runtime (no system Qt6 packages)\n- Starts on tty1 with linuxfb and `--disable-menu-appclose`')
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $TAG exists; refreshing assets."
+            gh release upload "$TAG" dist/* --clobber --repo "$GITHUB_REPOSITORY"
+          else
+            echo "Creating release $TAG."
+            gh release create "$TAG" dist/* --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" --notes "$NOTES" --latest
+          fi
+
+      - name: Upload build logs on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: logs-${{ github.run_id }}
+          path: output/logs/
+          retention-days: 7
