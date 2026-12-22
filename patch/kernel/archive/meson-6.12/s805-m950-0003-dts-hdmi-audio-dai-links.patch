@@ -1,0 +1,30 @@
+--- a/arch/arm/boot/dts/amlogic/meson8b-s805-m950.dts
++++ b/arch/arm/boot/dts/amlogic/meson8b-s805-m950.dts
+@@ -68,12 +68,27 @@
+ 			sound-dai = <&aiu AIU_CPU CPU_I2S_FIFO>;
+ 		};
+ 
++		/*
++		 * HDMI 音频要走 AIU 内部的两级中转，不能从 CPU I2S_ENCODER
++		 * 直接连到 hdmi_tx：AIU_HDMI CTRL_I2S/CTRL_OUT 两级才会带出
++		 * AIU 的 "HDMI Source" DAPM MUX，由 ASoC 自己把音频时钟与
++		 * I2S 数据源接到 HDMI TX（寄存器 AIU_HDMI_CLK_DATA_CTRL）。
++		 * 少了这两级，时钟源从未接上：画面正常但完全没有声音。
++		 */
+ 		dai-link-1 {
+ 			sound-dai = <&aiu AIU_CPU CPU_I2S_ENCODER>;
+ 			dai-format = "i2s";
+ 			mclk-fs = <256>;
+ 
+ 			codec-0 {
++				sound-dai = <&aiu AIU_HDMI CTRL_I2S>;
++			};
++		};
++
++		dai-link-2 {
++			sound-dai = <&aiu AIU_HDMI CTRL_OUT>;
++
++			codec-0 {
+ 				sound-dai = <&hdmi_tx 0>;
+ 			};
+ 		};
