@@ -229,6 +229,8 @@ function post_family_tweaks_bsp__s805_m950_poniaemu_units() {
     display_alert "$BOARD" "Installing PoniaEmu kiosk launcher and systemd units" "info"
     install -D -m 0755 "$bsp/poniaemu-kiosk" "$destination/usr/local/bin/poniaemu-kiosk"
     install -D -m 0644 "$bsp/poniaemu.service" "$destination/etc/systemd/system/poniaemu.service"
+    # 启动参数外置到 /etc/default/poniaemu，改一行就能切 linuxfb/eglfs、720p/1080p
+    install -D -m 0644 "$bsp/poniaemu.default" "$destination/etc/default/poniaemu"
     install -D -m 0644 "$bsp/pulseaudio-system.service" "$destination/etc/systemd/system/pulseaudio-system.service"
     install -d "$destination/etc/systemd/system/multi-user.target.wants"
     ln -sf ../poniaemu.service "$destination/etc/systemd/system/multi-user.target.wants/poniaemu.service"
