@@ -174,3 +174,26 @@ SystemMaxUse=16M
 RuntimeMaxUse=16M
 EOF
 }
+# xkb-data：rootfs 清理阶段会把 /usr/share/X11/xkb 删掉（仓库里找不到删除点），
+# 装包记录还在但文件缺失，Qt/xkbcommon 启动就报 failed to add default include path。
+# 这里在卸载镜像前直接解 deb 回写；xkb-data 是 Architecture: all，构建机下载即与目标架构无关。
+function pre_umount_final_image__s805_m950_xkb_data() {
+	local tmp deb n
+	tmp=$(mktemp -d)
+	( cd "$tmp" && apt-get download -o APT::Sandbox::User=root xkb-data >/dev/null 2>&1 ) || {
+		display_alert "$BOARD" "xkb-data: apt lists missing, refreshing" "wrn"
+		apt-get update -qq >/dev/null 2>&1 || true
+		( cd "$tmp" && apt-get download -o APT::Sandbox::User=root xkb-data >/dev/null 2>&1 ) || true
+	}
+	deb=$(ls "$tmp"/xkb-data_*.deb 2>/dev/null | head -1)
+	if [[ -z "$deb" ]]; then
+		display_alert "$BOARD" "xkb-data deb unavailable; Qt keeps the xkb warning" "wrn"
+		rm -rf "$tmp"
+		return 0
+	fi
+	dpkg-deb -x "$deb" "$MOUNT"
+	rm -rf "$tmp"
+	n=$(find "$MOUNT/usr/share/X11/xkb" -type f 2>/dev/null | wc -l)
+	display_alert "$BOARD" "xkb-data restored into image [$n files]" "info"
+	[[ "$n" -gt 0 ]] || exit_with_error "xkb-data restore failed"
+}
