@@ -5,7 +5,7 @@ Subject: ARM: dts: meson8b: add S805-M950 game stick board
 
 ---
  arch/arm/boot/dts/amlogic/Makefile            |   1 +
- .../boot/dts/amlogic/meson8b-s805-m950.dts    | 278 ++++++++++++++++++
+ .../boot/dts/amlogic/meson8b-s805-m950.dts    | 299 ++++++++++++++++++
  2 files changed, 262 insertions(+)
  create mode 100644 arch/arm/boot/dts/amlogic/meson8b-s805-m950.dts
 
@@ -26,7 +26,7 @@ new file mode 100644
 index 0000000..68f0723
 --- /dev/null
 +++ b/arch/arm/boot/dts/amlogic/meson8b-s805-m950.dts
-@@ -0,0 +1,275 @@
+@@ -0,0 +1,296 @@
 +// SPDX-License-Identifier: GPL-2.0 OR MIT
 +/*
 + * Amlogic S805 HDMI game stick (M950 board, 1 GiB RAM).
@@ -199,11 +199,15 @@ index 0000000..68f0723
 +};
 +
 +/*
-+ * Vendor DVFS table (stock 3.10 / LibreELEC reference): 1008 MHz runs at
-+ * 0.92 V and 1200 MHz at 0.97 V. The generic meson8b OPP table over-volts
-+ * both steps to 1.14 V, the same as 1536 MHz, which draws roughly 50% more
-+ * power at the same clock and resets this board under sustained CPU+GPU
-+ * load. Override with the vendor values.
++ * Vendor DVFS limits, taken from the stock 3.10 firmware dtb:
++ *   CPU 1008MHz = 0.92V, 1200MHz = 0.97V, 1320/1488MHz = 1.10V,
++ *       1536MHz = 1.14V
++ *   GPU tops out at 511MHz (generic OPP table adds a 637.5MHz step)
++ *   passive throttling starts at 60C in the stock firmware
++ * The generic meson8b OPP table over-volts 1008/1200MHz to 1.14V and lets
++ * the GPU run 25% above the vendor clock; under sustained CPU+GPU load the
++ * board resets after the 8s meson_wdt timeout. Restore the vendor values
++ * and start passive throttling earlier.
 + */
 +&cpu_opp_table {
 +	opp-1008000000 {
@@ -213,6 +217,23 @@ index 0000000..68f0723
 +	opp-1200000000 {
 +		opp-microvolt = <970000>;
 +	};
++
++	opp-1320000000 {
++		opp-microvolt = <1100000>;
++	};
++
++	opp-1488000000 {
++		opp-microvolt = <1100000>;
++	};
++};
++
++&gpu_opp_table {
++	/delete-node/ opp-637500000;
++};
++
++&soc_passive {
++	temperature = <65000>;
++	hysteresis = <5000>;
 +};
 +
 +&hdmi_tx {
