@@ -1,0 +1,11 @@
+#!/bin/sh
+# PoniaEmu 前端启动包装：使用 release 自带的 Qt 6.4.2 运行时（runtime-qt64），
+# 不依赖镜像里的系统 Qt —— trixie 是 Qt 6.8，PoniaEmu 与 6.8 的 QDirListing ABI 不兼容，启动即 SIGSEGV。
+# 本板 HDMI 接在 card1，eglfs 报 "Cannot create window: no screens available"；
+# 实板验证 linuxfb 可用：first frame 约 1.8s，Xbox 360 手柄正常识别。
+export LD_LIBRARY_PATH=/opt/poniaemu/qt64/lib
+export QT_PLUGIN_PATH=/opt/poniaemu/qt64/plugins
+export QML_IMPORT_PATH=/opt/poniaemu/qt64/qml
+export QML2_IMPORT_PATH=/opt/poniaemu/qt64/qml
+export QT_QPA_PLATFORM=linuxfb
+exec /usr/local/bin/poniaemu --disable-menu-appclose "$@"

@@ -108,6 +108,8 @@ function post_calculate_image_version__s805_m950_name() {
 	local date_seg="$(date +%Y.%m.%d)"
 	local variant="server"
 	[[ $BUILD_MINIMAL == yes ]] && variant="minimal"
+	# PoniaEmu 整包变体：成品名用 poniaemu 段区分（构建时 PONIAEMU=yes）
+	[[ "${PONIAEMU:-no}" == yes ]] && variant="poniaemu"
 	calculated_image_version="Armbian32_${rev}_${BOARD_VENDOR}_${BOARD}_${RELEASE}_${kv}_${variant}_${date_seg}"
 }
 
@@ -196,4 +198,68 @@ function pre_umount_final_image__s805_m950_xkb_data() {
 	n=$(find "$MOUNT/usr/share/X11/xkb" -type f 2>/dev/null | wc -l)
 	display_alert "$BOARD" "xkb-data restored into image [$n files]" "info"
 	[[ "$n" -gt 0 ]] || exit_with_error "xkb-data restore failed"
+}
+
+
+# ===== PoniaEmu 整包变体（构建时 PONIAEMU=yes）=====
+# 目标：刷完即玩，免掉板上 apt 装 Qt6（低速 SD 上会 mmc 超时甚至被 8 秒 watchdog 硬复位）和手工解包。
+# 做法：release 的 armhf 程序 + 官方 runtime-qt64（自带 Qt 6.4.2），镜像里不装系统 Qt6 ——
+# trixie 的 6.8 与 PoniaEmu 的 QDirListing ABI 不兼容，实板一启动就 SIGSEGV。
+# 依赖按 readelf NEEDED 列出（trixie 已 t64 改名的用 t64 名）；qt64 自带的 ffmpeg 插件要
+# libav*59（bookworm），与 trixie 的 libav*61 不符，所以视频预览走 GStreamer（libgst*.so.0 ABI 跨版本稳定）。
+function post_family_config__s805_m950_poniaemu() {
+    [[ "${PONIAEMU:-no}" == yes ]] || return 0
+    add_packages_to_image \
+        "libsdl2-2.0-0t64" \
+        "libegl1" "libgles2" "libgl1" "libglx0" "libopengl0" "libgbm1" \
+        "libfontconfig1" "fontconfig" "libfreetype6" "libharfbuzz0b" "libmd4c0" \
+        "libpng16-16t64" "libx11-6" "libxkbcommon0" \
+        "libb2-1" "libdouble-conversion3" "libglib2.0-0t64" "libpcre2-16-0" "libzstd1" \
+        "libasound2t64" "libpulse0" "alsa-utils" "pulseaudio" "pulseaudio-utils" \
+        "libudev1" "libbluetooth3" "libcurl4" "libpugixml1v5" "libsqlite3-0" \
+        "libgstreamer1.0-0" "libgstreamer-plugins-base1.0-0" \
+        "gstreamer1.0-plugins-base" "gstreamer1.0-plugins-good" "gstreamer1.0-libav" \
+        "gstreamer1.0-alsa" "gstreamer1.0-pulseaudio"
+}
+
+# BSP：启动包装 + 两个 systemd 单元（打小文件进 armbian-bsp-cli，载荷在下面的 pre_umount 钩子铺）
+function post_family_tweaks_bsp__s805_m950_poniaemu_units() {
+    [[ "${PONIAEMU:-no}" == yes ]] || return 0
+    local bsp="$SRC/packages/bsp/s805-m950"
+    display_alert "$BOARD" "Installing PoniaEmu kiosk launcher and systemd units" "info"
+    install -D -m 0755 "$bsp/poniaemu-kiosk" "$destination/usr/local/bin/poniaemu-kiosk"
+    install -D -m 0644 "$bsp/poniaemu.service" "$destination/etc/systemd/system/poniaemu.service"
+    install -D -m 0644 "$bsp/pulseaudio-system.service" "$destination/etc/systemd/system/pulseaudio-system.service"
+    install -d "$destination/etc/systemd/system/multi-user.target.wants"
+    ln -sf ../poniaemu.service "$destination/etc/systemd/system/multi-user.target.wants/poniaemu.service"
+    ln -sf ../pulseaudio-system.service "$destination/etc/systemd/system/multi-user.target.wants/pulseaudio-system.service"
+    install -d "$destination/etc/pulse/client.conf.d"
+    cat > "$destination/etc/pulse/client.conf.d/10-poniaemu.conf" <<'EOF'
+# PoniaEmu 走系统级 PulseAudio 实例（见 pulseaudio-system.service）。
+default-server = unix:/var/run/pulse/native
+autospawn = no
+EOF
+}
+
+# 镜像卸载前把载荷铺进去（约 110MB）：qt64 运行时解到 /opt/poniaemu/qt64（tar 顶层就是 qt64/），
+# 程序本体解到 /usr/local（与 install.sh 的一字不差：bin/poniaemu、lib/poniaemu、share/poniaemu）。
+function pre_umount_final_image__s805_m950_poniaemu() {
+    [[ "${PONIAEMU:-no}" == yes ]] || return 0
+    local pn_url="https://github.com/ponia2026/PoniaEmu/releases/download/v1.1.0/PoniaEmu_v1.1.0-20261218.6b46ca00_linux-armhf.tar.gz"
+    local qt_url="https://github.com/ponia2026/PoniaEmu/releases/download/runtime-qt64/PoniaEmu-qt64-armhf.tar.gz"
+    local tmp; tmp=$(mktemp -d)
+    display_alert "$BOARD" "Staging PoniaEmu payload (program + Qt 6.4 runtime)" "info"
+    run_host_command_logged curl -fsSL --retry 3 -o "$tmp/pn.tgz" "$pn_url"
+    run_host_command_logged curl -fsSL --retry 3 -o "$tmp/qt.tgz" "$qt_url"
+    install -d "${MOUNT}/opt/poniaemu"
+    tar -xzf "$tmp/qt.tgz" -C "${MOUNT}/opt/poniaemu"
+    tar -xzf "$tmp/pn.tgz" -C "${MOUNT}/usr/local"
+    rm -rf "$tmp"
+    [[ -e "${MOUNT}/opt/poniaemu/qt64/lib/libQt6Core.so.6" ]] || exit_with_error "qt64 runtime missing in image"
+    [[ -x "${MOUNT}/usr/local/bin/poniaemu" ]] || exit_with_error "poniaemu binary missing in image"
+    # 系统级 pulse 允许本机匿名连接（minimal 无桌面，所有程序都以 root 跑，照 install.sh）
+    if [[ -f "${MOUNT}/etc/pulse/system.pa" ]]; then
+        sed -i 's/^load-module module-native-protocol-unix$/load-module module-native-protocol-unix auth-anonymous=1/' "${MOUNT}/etc/pulse/system.pa"
+    fi
+    display_alert "$BOARD" "PoniaEmu staged: $(du -sh "${MOUNT}/opt/poniaemu" | cut -f1) runtime + $(du -sh "${MOUNT}/usr/local/bin/poniaemu" | cut -f1) binary" "info"
 }

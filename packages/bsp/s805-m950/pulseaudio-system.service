@@ -1,0 +1,10 @@
+[Unit]
+Description=PulseAudio system-wide sound server (PoniaEmu)
+After=sound.target
+
+[Service]
+ExecStart=/usr/bin/pulseaudio --system --realtime=no --disallow-exit --daemonize=no --log-target=journal
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
