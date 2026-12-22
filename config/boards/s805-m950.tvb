@@ -50,6 +50,12 @@ function post_family_tweaks_bsp__s805_m950_mask_console_setup() {
 	ln -sf /dev/null "$destination/etc/systemd/system/console-setup.service"
 }
 
+# 极简镜像没装 xkb-data，Qt（PoniaEmu）启动会报 "xkbcommon: failed to add default include path /usr/share/X11/xkb"，
+# 键盘映射也缺；本仓库没有裁剪 /usr/share/X11 的逻辑，装进去就留得住。
+function post_family_config__s805_m950_xkb() {
+	add_packages_to_image "xkb-data"
+}
+
 # BSP：kernel.img 生成脚本 + initramfs 钩子（内核/initrd 更新时自动重建 kernel.img）
 function post_family_tweaks_bsp__s805_m950_kernelimg() {
 	display_alert "$BOARD" "Installing kernel.img tooling for vendor u-boot" "info"
@@ -120,13 +126,14 @@ function post_family_tweaks_bsp__s805_m950_performance() {
 	# 或后续用户态服务把它切回 ondemand。
 	cat > "$destination/etc/systemd/system/s805-cpufreq-performance.service" <<'EOF'
 [Unit]
-Description=Pin CPU at 1008 MHz with performance governor (1536 MHz browns out the 5V rail; ondemand stalls in the clock tree)
+Description=Pin CPU to 1008 MHz with performance governor by default (1536 MHz browns out the 5V rail; ondemand stalls in the clock tree). Use /usr/sbin/s805-cpu at runtime, --save to keep it.
 After=multi-user.target
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-ExecStart=/bin/sh -c 'for d in /sys/devices/system/cpu/cpu*/cpufreq; do echo 1008000 > "$d/scaling_max_freq"; echo 1008000 > "$d/scaling_min_freq"; echo performance > "$d/scaling_governor"; done'
+# 开机套用 /etc/s805-cpu.conf（缺省 1008 MHz 定速）；运行中改频率用 /usr/sbin/s805-cpu
+ExecStart=/usr/sbin/s805-cpu --boot
 
 [Install]
 WantedBy=multi-user.target
@@ -145,5 +152,25 @@ EOF
 	cat > "$destination/etc/sysctl.d/99-zzz-s805-sd-write.conf" <<'EOF'
 vm.dirty_bytes=33554432
 vm.dirty_background_bytes=16777216
+EOF
+
+	# 运行时/持久化的频率命令：开机由上面的 service 用 --boot 套用 /etc/s805-cpu.conf
+	install -D -m 0755 "$SRC/packages/bsp/s805-m950/s805-cpu" "$destination/usr/sbin/s805-cpu"
+
+	# 低速 SD 上 apt/dpkg 每写一个文件都 fsync，mmc 请求超时甚至被 8 秒 watchdog 硬复位；
+	# 关掉 fsync 保护（force-unsafe-io），换取能装上 Qt6 这类大包。
+	# 代价：掉电可能留下半装包，用 dpkg --configure -a 修即可。
+	install -d "$destination/etc/dpkg/dpkg.cfg.d"
+	cat > "$destination/etc/dpkg/dpkg.cfg.d/99-s805-unsafe-io" <<'EOF'
+# S805 + low-speed SD: fsync per unpacked file makes mmc requests time out or hard-reset the board.
+force-unsafe-io
+EOF
+
+	# ramlog 在 zram 上用 zstd 压缩，apt 期间日志量把四核吃满；限一下 journal 体积。
+	install -d "$destination/etc/systemd/journald.conf.d"
+	cat > "$destination/etc/systemd/journald.conf.d/99-s805-ramlog.conf" <<'EOF'
+[Journal]
+SystemMaxUse=16M
+RuntimeMaxUse=16M
 EOF
 }

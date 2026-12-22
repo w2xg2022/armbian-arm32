@@ -1,0 +1,120 @@
+#!/bin/sh
+# s805-cpu — 查看或调整 S805（meson8b）四核频率。
+#
+# 开机默认锁 1008000 kHz + performance（s805-cpufreq-performance.service），
+# 因为 1536 MHz 会把 5V 轨拉塌导致硬复位，ondemand 会卡死在 meson8b 时钟树。
+# 运行中随时可用本命令改，--save 持久化到 /etc/s805-cpu.conf（重启仍生效）。
+#
+# 用法:
+#   s805-cpu                显示四核当前 max/min/cur/governor
+#   s805-cpu list           列出可用频率（kHz）
+#   s805-cpu 1200           四核定速 1200 MHz（1200 或 1200000 均可）
+#   s805-cpu 1008           四核定速 1008 MHz（开机默认值）
+#   s805-cpu auto           schedutil 动态调频，上限 1200 MHz
+#   s805-cpu --save 1200    定速并写入持久化配置，重启后保持
+#   s805-cpu --reset        删除持久化配置，重启回到 1008 MHz 定速
+set -u
+
+CPUS=/sys/devices/system/cpu
+FIRST="$CPUS/cpu0/cpufreq"
+CONF=/etc/s805-cpu.conf
+BOOT_LIMIT=1200000
+DEFAULT_FREQ=1008000
+
+avail=$(cat "$FIRST/scaling_available_frequencies" 2>/dev/null || echo "")
+lowest=$(printf '%s\n' $avail | sort -n | head -1)
+
+die() { printf 's805-cpu: %s\n' "$*" >&2; exit 1; }
+
+set_freq() {
+	f=$1
+	case " $avail " in
+		*" $f "*) ;;
+		*) die "$f kHz 不在可用频率里，用 's805-cpu list' 查看" ;;
+	esac
+	for d in "$CPUS"/cpu*/cpufreq; do
+		# 先把 min 放到最低，再切 max，最后把 min 提到目标：min<=max 恒成立，升降都能切
+		echo "$lowest" > "$d/scaling_min_freq" 2>/dev/null || true
+		echo "$f" > "$d/scaling_max_freq" || die "写 scaling_max_freq 失败"
+		echo performance > "$d/scaling_governor" 2>/dev/null || true
+		echo "$f" > "$d/scaling_min_freq" || die "写 scaling_min_freq 失败"
+	done
+	printf '定速 %s kHz（%s MHz），四核 performance\n' "$f" "$((f / 1000))"
+}
+
+set_auto() {
+	for d in "$CPUS"/cpu*/cpufreq; do
+		echo "$lowest" > "$d/scaling_min_freq" 2>/dev/null || true
+		echo 1200000 > "$d/scaling_max_freq" 2>/dev/null || true
+		echo schedutil > "$d/scaling_governor" 2>/dev/null || true
+	done
+	printf '动态调频 schedutil，上限 1200 MHz（更高档有掉电风险，可临时 s805-cpu 1536 试）\n'
+}
+
+show() {
+	printf '%-5s %-9s %-9s %-9s %s\n' CPU max_kHz min_kHz cur_kHz governor
+	for d in "$CPUS"/cpu*/cpufreq; do
+		cpu=$(basename "$(dirname "$d")")
+		printf '%-5s %-9s %-9s %-9s %s\n' "$cpu" \
+			"$(cat "$d/scaling_max_freq")" "$(cat "$d/scaling_min_freq")" \
+			"$(cat "$d/scaling_cur_freq")" "$(cat "$d/scaling_governor")"
+	done
+	if [ -f "$CONF" ]; then printf '持久化: %s\n' "$(cat "$CONF")"
+	else printf '持久化: 无（重启回到 %s kHz）\n' "$DEFAULT_FREQ"; fi
+}
+
+to_khz() {
+	case "$1" in *[!0-9]*|'') die "不是数字: $1" ;; esac
+	if [ "$1" -lt 10000 ]; then echo $(( $1 * 1000 )); else echo "$1"; fi
+}
+
+usage() {
+	printf '%s\n' \
+		'用法: s805-cpu [show|list|auto|--save] [KHz|MHz]' \
+		'  s805-cpu            显示状态' \
+		'  s805-cpu list       可用频率' \
+		'  s805-cpu 1200       定速 1200 MHz' \
+		'  s805-cpu auto       动态调频（上限 1200 MHz）' \
+		'  s805-cpu --save X   定速并持久化' \
+		'  s805-cpu --reset    清除持久化'
+}
+
+# 开机模式：s805-cpufreq-performance.service 调用，套用 /etc/s805-cpu.conf
+if [ "${1:-}" = "--boot" ]; then
+	f=$DEFAULT_FREQ
+	if [ -f "$CONF" ]; then
+		# shellcheck disable=SC1090
+		. "$CONF"
+	fi
+	if [ "${FREQ:-}" = "AUTO" ]; then set_auto >/dev/null; exit 0; fi
+	f=${FREQ:-$DEFAULT_FREQ}
+	[ "$f" -gt "$BOOT_LIMIT" ] && f=$BOOT_LIMIT
+	set_freq "$f" >/dev/null 2>&1 || set_freq "$DEFAULT_FREQ" >/dev/null 2>&1
+	exit 0
+fi
+
+save=0
+if [ "${1:-}" = "--save" ]; then save=1; shift; fi
+if [ "${1:-}" = "--reset" ]; then rm -f "$CONF"; echo "已删除 $CONF"; exit 0; fi
+
+case "${1:-show}" in
+	show) show ;;
+	list) printf '%s\n' $avail ;;
+	auto)
+		set_auto
+		if [ "$save" = 1 ]; then echo 'FREQ=AUTO' > "$CONF"; echo "已保存到 $CONF（重启后动态调频）"; fi
+		;;
+	-h|--help) usage ;;
+	*)
+		f=$(to_khz "$1")
+		set_freq "$f"
+		if [ "$save" = 1 ]; then
+			if [ "$f" -gt "$BOOT_LIMIT" ]; then
+				printf '提示: %s 超过持久化上限 %s，不写入 %s（仅本次生效）\n' "$f" "$BOOT_LIMIT" "$CONF" >&2
+			else
+				echo "FREQ=$f" > "$CONF"
+				printf '已保存到 %s，重启后仍为 %s kHz\n' "$CONF" "$f"
+			fi
+		fi
+		;;
+esac
