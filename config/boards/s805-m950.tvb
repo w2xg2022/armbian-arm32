@@ -11,9 +11,9 @@ KERNEL_TEST_TARGET="current"
 BOOTCONFIG="none"
 # 原厂 u-boot 不读 s805_autoscript，开机命令写死为
 # "fatload mmc 0 ${loadaddr} kernel.img; bootm"（见下方 kernel.img 生成）。
-# s805_autoscript 仍保留给与 MXQ 同款、会读 autoscript 的 u-boot。
-BOOTSCRIPT="boot-aml-s805-mxq.cmd:boot.cmd"
-BOOTSCRIPT_OUTPUT="s805_autoscript"
+# 故不生成 boot.cmd / s805_autoscript：那段脚本 bootm 的是 p1 的 /dtb/*.dtb，
+# 与真正生效的来源（kernel.img 内嵌 second 段 dtb）不符，纯误导，已去掉 BOOTSCRIPT。
+# BOOTENV_FILE 必须保留：armbianEnv.txt 的 dtb_file= 是 mkkernelimg 打 second 段的来源。
 BOOTENV_FILE="s805-m950.txt"
 
 BOOTSIZE="512"
@@ -49,12 +49,6 @@ function post_family_tweaks_bsp__s805_m950_mask_console_setup() {
 	display_alert "$BOARD" "Masking console-setup.service (trimmed image has no XKB data)" "info"
 	install -d "$destination/etc/systemd/system"
 	ln -sf /dev/null "$destination/etc/systemd/system/console-setup.service"
-}
-
-# 极简镜像没装 xkb-data，Qt（PoniaEmu）启动会报 "xkbcommon: failed to add default include path /usr/share/X11/xkb"，
-# 键盘映射也缺；本仓库没有裁剪 /usr/share/X11 的逻辑，装进去就留得住。
-function post_family_config__s805_m950_xkb() {
-	add_packages_to_image "xkb-data"
 }
 
 # BSP：kernel.img 生成脚本 + initramfs 钩子（内核/initrd 更新时自动重建 kernel.img）
@@ -117,6 +111,23 @@ function pre_umount_final_image__s805_m950_kernelimg() {
 	display_alert "$BOARD" "kernel.img ready: $(stat -c %s "${MOUNT}/boot/kernel.img") bytes" "info"
 }
 
+# linux-dtb 内核包 postinst 会把整个 meson8b 系列的 dtb 全装进 /boot/dtb/，其中只有
+# meson8b-s805-m950.dtb 是 mkkernelimg 打 second 段要用的（armbianEnv.txt 的 dtb_file 指向它）。
+# 其余 8 个是别的板子的，原厂 u-boot 根本不读 /boot/dtb/，留着只会让人误以为改这里有效
+# （12-20 已实板验证：改 p1 独立 dtb 无效，改 kernel.img 内嵌才生效）。这里 trim 掉。
+function pre_umount_final_image__s805_m950_trim_dtb() {
+	local d="${MOUNT}/boot/dtb" f n=0
+	[[ -d "$d" ]] || return 0
+	for f in "$d"/*.dtb "$d"/*.dtb.orig-1v1; do
+		[[ -e "$f" ]] || continue
+		case "$(basename "$f")" in
+			meson8b-s805-m950.dtb) ;;
+			*) rm -f "$f"; n=$((n + 1)) ;;
+		esac
+	done
+	display_alert "$BOARD" "Trimmed $n unrelated dtb(s) from /boot/dtb" "info"
+}
+
 # 成品檔名：Armbian32_<revision>_<vendor>_<board>_<release>_<kernel>_<variant>_<date>
 # 例：Armbian32_26.11.0_amlogic_s805-m950_trixie_6.12.28_minimal_2026.12.19
 function post_calculate_image_version__s805_m950_name() {
@@ -125,8 +136,6 @@ function post_calculate_image_version__s805_m950_name() {
 	local date_seg="$(date +%Y.%m.%d)"
 	local variant="server"
 	[[ $BUILD_MINIMAL == yes ]] && variant="minimal"
-	# PoniaEmu 整包变体：成品名用 poniaemu 段区分（构建时 PONIAEMU=yes）
-	[[ "${PONIAEMU:-no}" == yes ]] && variant="poniaemu"
 	calculated_image_version="Armbian32_${rev}_${BOARD_VENDOR}_${BOARD}_${RELEASE}_${kv}_${variant}_${date_seg}"
 }
 
@@ -139,26 +148,23 @@ function post_calculate_image_version__s805_m950_name() {
 #      保留 ramlog 与 /tmp 的 zram 设备。
 # 另外收紧脏页上限，避免 commit 周期一次性吐几百 MB 给低速 SD 卡。
 function post_family_tweaks_bsp__s805_m950_performance() {
-	display_alert "$BOARD" "Locking cpufreq to performance, disabling zram swap" "info"
+	display_alert "$BOARD" "Enabling schedutil cpufreq policy, disabling zram swap" "info"
 
-	# governor 兜底：内核 DEFAULT_GOV 已是 performance，这里再写一遍，防止 tuning
-	# 或后续用户态服务把它切回 ondemand。
-	cat > "$destination/etc/systemd/system/s805-cpufreq-performance.service" <<'EOF'
-[Unit]
-Description=Pin CPU to 1008 MHz with performance governor by default (1536 MHz browns out the 5V rail; ondemand stalls in the clock tree). Use /usr/sbin/s805-cpu at runtime, --save to keep it.
-After=multi-user.target
-
-[Service]
-Type=oneshot
-RemainAfterExit=yes
-# 开机套用 /etc/s805-cpu.conf（缺省 1008 MHz 定速）；运行中改频率用 /usr/sbin/s805-cpu
-ExecStart=/usr/sbin/s805-cpu --boot
-
-[Install]
-WantedBy=multi-user.target
+	# 自动调速：内核 DEFAULT_GOV 已改为 schedutil（96M~1536M 动态，实板验证 4 核满载
+	# 60 秒全程 1536MHz、空闲 3 秒回落、无 rcu stall / mmc 超时 / watchdog）。
+	# 这里再写一份 cpufrequtils 默认值兜底：armbian-hardware-optimization 会读
+	# MIN/MAX_SPEED 与 GOVERNOR 写进 scaling_min/max_freq 与 scaling_governor。
+	# MIN 保持 504MHz（96MHz 起会让低速 SD 上 apt/dpkg 的 IO 明显变卡）；
+	# MAX 修正为真实上限 1536000（框架默认 1632000 这个频点不存在）。
+	# 不再安装旧的 s805-cpufreq-performance.service（它把 CPU 钉在 1008MHz，
+	# 与自动调速冲突；运行中要手动定频仍可用 /usr/sbin/s805-cpu）。
+	install -d "$destination/etc/default"
+	cat > "$destination/etc/default/cpufrequtils" <<'EOF'
+MIN_SPEED=504000
+MAX_SPEED=1536000
+GOVERNOR=schedutil
+BOOST=false
 EOF
-	install -d "$destination/etc/systemd/system/multi-user.target.wants"
-	ln -sf ../s805-cpufreq-performance.service "$destination/etc/systemd/system/multi-user.target.wants/s805-cpufreq-performance.service"
 
 	# 只关 swap：ENABLED 留着，ramlog（zram1）和 /tmp（zram2）照常工作。
 	cat > "$destination/etc/default/armbian-zram-config" <<'EOF'
@@ -193,96 +199,6 @@ SystemMaxUse=16M
 RuntimeMaxUse=16M
 EOF
 }
-# xkb-data：rootfs 清理阶段会把 /usr/share/X11/xkb 删掉（仓库里找不到删除点），
-# 装包记录还在但文件缺失，Qt/xkbcommon 启动就报 failed to add default include path。
-# 这里在卸载镜像前直接解 deb 回写；xkb-data 是 Architecture: all，构建机下载即与目标架构无关。
-function pre_umount_final_image__s805_m950_xkb_data() {
-	local tmp deb n
-	tmp=$(mktemp -d)
-	( cd "$tmp" && apt-get download -o APT::Sandbox::User=root xkb-data >/dev/null 2>&1 ) || {
-		display_alert "$BOARD" "xkb-data: apt lists missing, refreshing" "wrn"
-		apt-get update -qq >/dev/null 2>&1 || true
-		( cd "$tmp" && apt-get download -o APT::Sandbox::User=root xkb-data >/dev/null 2>&1 ) || true
-	}
-	deb=$(ls "$tmp"/xkb-data_*.deb 2>/dev/null | head -1)
-	if [[ -z "$deb" ]]; then
-		display_alert "$BOARD" "xkb-data deb unavailable; Qt keeps the xkb warning" "wrn"
-		rm -rf "$tmp"
-		return 0
-	fi
-	dpkg-deb -x "$deb" "$MOUNT"
-	rm -rf "$tmp"
-	n=$(find "$MOUNT/usr/share/X11/xkb" -type f 2>/dev/null | wc -l)
-	display_alert "$BOARD" "xkb-data restored into image [$n files]" "info"
-	[[ "$n" -gt 0 ]] || exit_with_error "xkb-data restore failed"
-}
-
-
-# ===== PoniaEmu 整包变体（构建时 PONIAEMU=yes）=====
-# 目标：刷完即玩，免掉板上 apt 装 Qt6（低速 SD 上会 mmc 超时甚至被 8 秒 watchdog 硬复位）和手工解包。
-# 做法：release 的 armhf 程序 + 官方 runtime-qt64（自带 Qt 6.4.2），镜像里不装系统 Qt6 ——
-# trixie 的 6.8 与 PoniaEmu 的 QDirListing ABI 不兼容，实板一启动就 SIGSEGV。
-# 依赖按 readelf NEEDED 列出（trixie 已 t64 改名的用 t64 名）；qt64 自带的 ffmpeg 插件要
-# libav*59（bookworm），与 trixie 的 libav*61 不符，所以视频预览走 GStreamer（libgst*.so.0 ABI 跨版本稳定）。
-function post_family_config__s805_m950_poniaemu() {
-    [[ "${PONIAEMU:-no}" == yes ]] || return 0
-    add_packages_to_image \
-        "libsdl2-2.0-0t64" \
-        "libegl1" "libgles2" "libgl1" "libglx0" "libopengl0" "libgbm1" \
-        "libfontconfig1" "fontconfig" "libfreetype6" "libharfbuzz0b" "libmd4c0" \
-        "libpng16-16t64" "libx11-6" "libxkbcommon0" \
-        "libb2-1" "libdouble-conversion3" "libglib2.0-0t64" "libpcre2-16-0" "libzstd1" \
-        "libasound2t64" "libpulse0" "alsa-utils" "pulseaudio" "pulseaudio-utils" \
-        "libudev1" "libbluetooth3" "libcurl4" "libpugixml1v5" "libsqlite3-0" \
-        "libgstreamer1.0-0" "libgstreamer-plugins-base1.0-0" \
-        "gstreamer1.0-plugins-base" "gstreamer1.0-plugins-good" "gstreamer1.0-libav" \
-        "gstreamer1.0-alsa" "gstreamer1.0-pulseaudio"
-}
-
-# BSP：启动包装 + 两个 systemd 单元（打小文件进 armbian-bsp-cli，载荷在下面的 pre_umount 钩子铺）
-function post_family_tweaks_bsp__s805_m950_poniaemu_units() {
-    [[ "${PONIAEMU:-no}" == yes ]] || return 0
-    local bsp="$SRC/packages/bsp/s805-m950"
-    display_alert "$BOARD" "Installing PoniaEmu kiosk launcher and systemd units" "info"
-    install -D -m 0755 "$bsp/poniaemu-kiosk" "$destination/usr/local/bin/poniaemu-kiosk"
-    install -D -m 0644 "$bsp/poniaemu.service" "$destination/etc/systemd/system/poniaemu.service"
-    # 启动参数外置到 /etc/default/poniaemu，改一行就能切 linuxfb/eglfs、720p/1080p
-    install -D -m 0644 "$bsp/poniaemu.default" "$destination/etc/default/poniaemu"
-    install -D -m 0644 "$bsp/pulseaudio-system.service" "$destination/etc/systemd/system/pulseaudio-system.service"
-    install -d "$destination/etc/systemd/system/multi-user.target.wants"
-    ln -sf ../poniaemu.service "$destination/etc/systemd/system/multi-user.target.wants/poniaemu.service"
-    ln -sf ../pulseaudio-system.service "$destination/etc/systemd/system/multi-user.target.wants/pulseaudio-system.service"
-    install -d "$destination/etc/pulse/client.conf.d"
-    cat > "$destination/etc/pulse/client.conf.d/10-poniaemu.conf" <<'EOF'
-# PoniaEmu 走系统级 PulseAudio 实例（见 pulseaudio-system.service）。
-default-server = unix:/var/run/pulse/native
-autospawn = no
-EOF
-}
-
-# 镜像卸载前把载荷铺进去（约 110MB）：qt64 运行时解到 /opt/poniaemu/qt64（tar 顶层就是 qt64/），
-# 程序本体解到 /usr/local（与 install.sh 的一字不差：bin/poniaemu、lib/poniaemu、share/poniaemu）。
-function pre_umount_final_image__s805_m950_poniaemu() {
-    [[ "${PONIAEMU:-no}" == yes ]] || return 0
-    local pn_url="https://github.com/ponia2026/PoniaEmu/releases/download/v1.1.0/PoniaEmu_v1.1.0-20261218.6b46ca00_linux-armhf.tar.gz"
-    local qt_url="https://github.com/ponia2026/PoniaEmu/releases/download/runtime-qt64/PoniaEmu-qt64-armhf.tar.gz"
-    local tmp; tmp=$(mktemp -d)
-    display_alert "$BOARD" "Staging PoniaEmu payload (program + Qt 6.4 runtime)" "info"
-    run_host_command_logged curl -fsSL --retry 3 -o "$tmp/pn.tgz" "$pn_url"
-    run_host_command_logged curl -fsSL --retry 3 -o "$tmp/qt.tgz" "$qt_url"
-    install -d "${MOUNT}/opt/poniaemu"
-    tar -xzf "$tmp/qt.tgz" -C "${MOUNT}/opt/poniaemu"
-    tar -xzf "$tmp/pn.tgz" -C "${MOUNT}/usr/local"
-    rm -rf "$tmp"
-    [[ -e "${MOUNT}/opt/poniaemu/qt64/lib/libQt6Core.so.6" ]] || exit_with_error "qt64 runtime missing in image"
-    [[ -x "${MOUNT}/usr/local/bin/poniaemu" ]] || exit_with_error "poniaemu binary missing in image"
-    # 系统级 pulse 允许本机匿名连接（minimal 无桌面，所有程序都以 root 跑，照 install.sh）
-    if [[ -f "${MOUNT}/etc/pulse/system.pa" ]]; then
-        sed -i 's/^load-module module-native-protocol-unix$/load-module module-native-protocol-unix auth-anonymous=1/' "${MOUNT}/etc/pulse/system.pa"
-    fi
-    display_alert "$BOARD" "PoniaEmu staged: $(du -sh "${MOUNT}/opt/poniaemu" | cut -f1) runtime + $(du -sh "${MOUNT}/usr/local/bin/poniaemu" | cut -f1) binary" "info"
-}
-
 # 手柄：xpad 与 joydev 平时靠 udev 按 USB id 自动 modprobe（实板 045e:028e Xbox360 有线已验证
 # /dev/input/event1+js0、按键事件正常）。再显式列进 modules-load.d，免得 minimal 镜像在
 # udev 规则未命中或冷启动时序异常时"插了没反应"。
